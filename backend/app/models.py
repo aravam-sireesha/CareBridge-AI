@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, CheckConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, CheckConstraint
 from sqlalchemy.sql import func
 
 from .database import Base
@@ -742,3 +742,137 @@ class PaymentEvent(Base):
     event_type = Column(String(40), nullable=False)
     razorpay_order_id = Column(String(40), nullable=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+
+
+class OrganizationUpiSetting(Base):
+    """Approved Direct UPI payment configuration for an organization."""
+    __tablename__ = "organization_upi_settings"
+
+    id = Column(Integer, primary_key=True)
+
+    organization_id = Column(
+        Integer,
+        ForeignKey("organizations.id"),
+        nullable=False,
+        unique=True,
+        index=True
+    )
+
+    upi_id = Column(String(256), nullable=False)
+    status = Column(String(12), nullable=False, default="pending", index=True)
+
+    submitted_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    submitted_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+    reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    review_note = Column(String(500), nullable=True)
+
+    updated_at = Column(DateTime, nullable=True)
+
+    organization_display_name = Column(String(200), nullable=True)
+    qr_image_path = Column(String(256), nullable=True)
+    qr_image_content_type = Column(String(60), nullable=True)
+    qr_document_id = Column(Integer, nullable=True)
+
+
+class DirectUpiDonation(Base):
+    """A direct UPI donation manually reconciled by an authorized reviewer."""
+    __tablename__ = "direct_upi_donations"
+
+    id = Column(Integer, primary_key=True)
+
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id"), nullable=False, index=True
+    )
+    need_id = Column(Integer, ForeignKey("needs.id"), nullable=True, index=True)
+
+    amount_paise = Column(Integer, nullable=False)
+    upi_id = Column(String(256), nullable=False)
+    currency = Column(String(3), nullable=False, default="INR")
+
+    receipt = Column(String(40), nullable=False, unique=True)
+    status = Column(String(32), nullable=False, default="pending", index=True)
+    idempotency_key = Column(String(80), nullable=False, unique=True)
+
+    transaction_reference = Column(String(64), nullable=True, unique=True)
+
+    submitted_at = Column(DateTime, nullable=True)
+    reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    verification_note = Column(String(500), nullable=True)
+
+    created_at = Column(
+        DateTime, server_default=func.now(), nullable=False, index=True
+    )
+    updated_at = Column(DateTime, nullable=True)
+
+    organization_display_name = Column(String(200), nullable=True)
+    purpose = Column(String(120), nullable=True)
+    payment_date = Column(Date, nullable=True)
+    donor_remarks = Column(String(500), nullable=True)
+
+    verification_mode = Column(
+        String(20), nullable=False, default="manual"
+    )
+    provider_transaction_id = Column(String(100), nullable=True)
+
+
+class DonationAuditLog(Base):
+    """Audit history for Direct UPI donation status and review actions."""
+    __tablename__ = "donation_audit_logs"
+
+    id = Column(Integer, primary_key=True)
+
+    donation_id = Column(
+        Integer,
+        ForeignKey("direct_upi_donations.id"),
+        nullable=False,
+        index=True
+    )
+
+    actor_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    actor_role = Column(String(32), nullable=True)
+
+    previous_status = Column(String(32), nullable=True)
+    new_status = Column(String(32), nullable=False)
+
+    action = Column(String(64), nullable=False, index=True)
+    remarks = Column(String(500), nullable=True)
+
+    created_at = Column(
+        DateTime, server_default=func.now(), nullable=False, index=True
+    )
+
+
+class DonationAllocation(Base):
+    """Allocation of a verified Direct UPI donation toward a specific need."""
+    __tablename__ = "donation_allocations"
+
+    id = Column(Integer, primary_key=True)
+
+    donation_id = Column(
+        Integer,
+        ForeignKey("direct_upi_donations.id"),
+        nullable=False,
+        index=True
+    )
+
+    need_id = Column(Integer, ForeignKey("needs.id"), nullable=True, index=True)
+
+    amount_paise = Column(Integer, nullable=False)
+    outcome = Column(Text, nullable=False)
+
+    status = Column(String(12), nullable=False, default="confirmed")
+
+    confirmed_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    confirmed_at = Column(
+        DateTime, server_default=func.now(), nullable=False
+    )
+
+    created_at = Column(
+        DateTime, server_default=func.now(), nullable=False
+    )
+    
