@@ -1,5 +1,4 @@
-/* CareBridge AI: chat and agent screens. Calm, neutral surfaces in the app's own teal palette; no decorative gradients.
-   Colors are CSS variables so light and dark themes only change the variables. */
+/* CareBridge AI: chat and agent screens. Neutral surfaces with theme accents supplied through CSS variables. */
 .ai-root {
   --ai-bg: #ffffff; --ai-soft: #f8fafc; --ai-hover: #f1f5f9;
   --ai-ink: #0f172a; --ai-muted: #475569; --ai-faint: #94a3b8;
@@ -9,10 +8,10 @@
   color: var(--ai-ink);
 }
 .dark .ai-root {
-  --ai-bg: #0f1623; --ai-soft: #0b111c; --ai-hover: #1a2334;
-  --ai-ink: #e8edf5; --ai-muted: #a5b1c4; --ai-faint: #6b7a90;
-  --ai-line: #243044; --ai-accent: #2dd4bf; --ai-accent-soft: rgba(45,212,191,.1); --ai-accent-line: rgba(45,212,191,.35);
-  --ai-user: #1a2334; --ai-btn: #e8edf5; --ai-btn-ink: #0f1623;
+  --ai-bg: #111c31; --ai-soft: #0e192b; --ai-hover: #1a2b47;
+  --ai-ink: #f1f5f9; --ai-muted: #9cadc6; --ai-faint: #8293ae;
+  --ai-line: #263650; --ai-accent: #3b82f6; --ai-accent-soft: rgba(59,130,246,.14); --ai-accent-line: rgba(96,165,250,.4);
+  --ai-user: #1a2b47; --ai-btn: #2563eb; --ai-btn-ink: #ffffff;
   --ai-ok: #34d399; --ai-ok-bg: rgba(52,211,153,.12); --ai-warn: #fbbf24; --ai-warn-bg: rgba(251,191,36,.1); --ai-bad: #f87171; --ai-bad-bg: rgba(248,113,113,.1);
 }
 
@@ -64,7 +63,7 @@
 @keyframes aiBlink { 50% { opacity: 0; } }
 .ai-stage-line { display: inline-flex; align-items: center; gap: .5rem; font-size: .84rem; color: var(--ai-muted); }
 .ai-avatar { display: inline-grid; place-items: center; flex-shrink: 0; border-radius: 50%; background: var(--ai-accent); color: #fff; }
-.dark .ai-avatar { color: #04201c; }
+.dark .ai-avatar { color: #fff; }
 
 /* ---------- sources ---------- */
 .ai-evidence summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: .35rem; font-size: .78rem; font-weight: 600; color: var(--ai-muted); border: 1px solid var(--ai-line); border-radius: 999px; padding: .2rem .65rem; }
@@ -115,6 +114,7 @@
 .ai-md-ul li, .ai-md-ol li { margin: .25rem 0; }
 .ai-md-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86em; padding: .1rem .35rem; border-radius: 5px; background: var(--ai-hover); }
 .ai-md-pre { margin: .7rem 0; padding: .8rem 1rem; border-radius: 10px; overflow-x: auto; font-size: .83rem; line-height: 1.55; background: #0f172a; color: #e2e8f0; }
+.dark .ai-md-pre { background: #0b1120; color: #e2e8f0; }
 .ai-md-quote { margin: .6rem 0; padding: .1rem .9rem; border-left: 3px solid var(--ai-line); color: var(--ai-muted); }
 .ai-md-hr { border: 0; border-top: 1px solid var(--ai-line); margin: .9rem 0; }
 .ai-md-link { color: var(--ai-accent); text-decoration: underline; text-underline-offset: 2px; }

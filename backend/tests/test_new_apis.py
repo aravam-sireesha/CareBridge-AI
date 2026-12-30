@@ -1,8 +1,5 @@
 """Integration tests for: deactivation, role-change audit, verification workflow, notifications, user admin, bulk upload,
 reports, public data, children summary. Same harness style as test_administration.py (in-memory SQLite)."""
-import csv
-import io
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -168,7 +165,7 @@ def test_bulk_upload_isolation_preview_and_import(api):
     assert client.post("/needs/bulk/validate", json={"csv": "category;quantity\nFood;3"}, headers=h1).status_code == 422
 
 
-def test_reports_scope_and_csv_safety(api):
+def test_reports_scope_and_export_data(api):
     client, db = api
     a = admin(client)
     h1, u1 = signup(client, "organization", "o1@x.org", organization_name="=cmd|' /C calc'!A0")
@@ -178,12 +175,14 @@ def test_reports_scope_and_csv_safety(api):
     db.commit()
     mine = client.get("/reports/need_fulfillment?organization_id=" + str(u2["organization_id"]), headers=h1)   # tries to read org 2
     assert mine.status_code == 200
-    rows = list(csv.reader(io.StringIO(mine.text.lstrip("\ufeff"), newline="")))
-    assert any("Food" in r for r in rows) and not any("Books" in r for r in rows)
-    assert all(not c.startswith(("=", "+", "-", "@")) for r in rows for c in r)
+    report = mine.json()
+    assert report["title"] == "Need fulfillment" and report["row_count"] == 1
+    assert "Need ID" in report["headers"] and "Title" in report["headers"]
+    assert any("Food" in r for r in report["rows"]) and not any("Books" in r for r in report["rows"])
     assert client.get("/reports/org_verification", headers=h1).status_code == 403
     assert client.get("/reports/fund_utilization", headers=a).status_code == 404
-    assert "attachment" in client.get("/reports/org_verification", headers=a).headers["content-disposition"]
+    admin_report = client.get("/reports/org_verification", headers=a)
+    assert admin_report.status_code == 200 and admin_report.json()["headers"]
     assert db.query(models.AuditLog).filter_by(action="report.exported").count() >= 2
     assert client.get("/reports/need_fulfillment?date_from=2026-02-01&date_to=2026-01-01", headers=a).status_code == 422
 
@@ -211,6 +210,45 @@ def test_children_summary_hides_details(api):
     db.commit()
     assert client.get("/children/?view=summary", headers=h).json() == [{"id": 1, "org_id": u["organization_id"], "age_group": "6-11"}]
     assert client.get("/children/", headers=h).json()[0]["interests"] == "drawing"          # default view unchanged
+
+
+def test_child_profile_crud_filters_and_private_fields(api):
+    from datetime import date
+
+    client, db = api
+    own, own_user = signup(client, "organization", "own@x.org", organization_name="Hope")
+    other, _ = signup(client, "organization", "other@x.org", organization_name="Other")
+    donor, _ = signup(client, "donor", "donor@x.org", name="Dana")
+    dob = date.today().replace(year=date.today().year - 12).isoformat()
+    created = client.post("/children/", headers=own, json={
+        "full_name": "Asha Rao",
+        "date_of_birth": dob,
+        "gender": "female",
+        "guardian_contact": "+91 9876543210",
+        "health_status": "Needs routine follow-up",
+        "education_level": "Primary",
+        "support_categories": ["education", "books_stationery"],
+        "priority": "high",
+    })
+    assert created.status_code == 201, created.text
+    child_id = created.json()["id"]
+    assert created.json()["age"] == 12 and created.json()["organization_name"] == "Hope"
+    row = db.get(models.Child, child_id)
+    assert row.org_id == own_user["organization_id"] and row.health_status == "Needs routine follow-up"
+
+    listed = client.get("/children/?q=Asha&min_age=12&education_level=Primary&support_category=education", headers=own)
+    assert len(listed.json()) == 1 and listed.json()[0]["full_name"] == "Asha Rao"
+    assert "guardian_contact" not in listed.json()[0] and "health_status" not in listed.json()[0]
+    assert client.get(f"/children/{child_id}", headers=own).json()["guardian_contact"] == "+91 9876543210"
+    assert client.get(f"/children/{child_id}", headers=other).status_code == 404
+    assert client.get(f"/children/{child_id}", headers=donor).status_code == 403
+
+    updated = client.put(f"/children/{child_id}", headers=own, json={"full_name": "Asha R.", "priority": "urgent"})
+    assert updated.status_code == 200 and updated.json()["full_name"] == "Asha R."
+    assert updated.json()["age"] == 12
+    assert client.delete(f"/children/{child_id}", headers=other).status_code == 404
+    assert client.delete(f"/children/{child_id}", headers=own).status_code == 204
+    assert db.get(models.Child, child_id) is None
 
 
 def test_public_admin_signup_endpoints_no_longer_exist(api):

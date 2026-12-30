@@ -21,19 +21,10 @@ async function login(user, c) {
 }
 
 describe('AI modules through the UI (live backend + PostgreSQL)', () => {
-  it('admin: career profile -> recommendations -> decision are stored', async () => {
+  it('admin: Career Guidance is not exposed in the administrator dashboard', async () => {
     const user = userEvent.setup()
     mount('/login'); await login(user, ADMIN)
-    await user.click(screen.getAllByRole('link', { name: /career guidance/i })[0])
-    await screen.findByText(/three suggested career paths/i, {}, wait)
-    await user.click(await screen.findByRole('button', { name: /(create|edit) career profile/i }, wait))
-    const dlg = await screen.findByRole('dialog')
-    await user.click(within(dlg).getByRole('button', { name: /save profile/i }))
-    await screen.findByRole('button', { name: /generate recommendations/i }, wait)
-    await user.click(await screen.findByRole('button', { name: /generate recommendations/i }))
-    await screen.findAllByText(/Suggestion 1/i, {}, wait)
-    await user.click((await screen.findAllByRole('button', { name: /^accept /i }, wait))[0])
-    await screen.findAllByText(/accepted/i, {}, wait)
+    expect(screen.queryByRole('link', { name: /career guidance/i })).not.toBeInTheDocument()
   })
 
   it('admin: suggest matches for a need, then confirm one', async () => {

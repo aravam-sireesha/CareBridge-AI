@@ -1,284 +1,326 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../api/client.js'
 import { useAuth } from '../context/AuthContext.jsx'
-import { useAsync } from '../hooks/useAsync.js'
 import Logo from '../components/Logo.jsx'
 import { ThemeToggle } from '../components/ProfileMenu.jsx'
-import WorkflowBoard from '../components/WorkflowBoard.jsx'
-import HeroMedia from '../components/HeroMedia.jsx'
 import HeroBackdrop, { HeroCredit, useHeroMeta } from '../components/HeroBackdrop.jsx'
-import { heroActions } from '../lib/landingActions.js'
 import '../landing.css'
-import { Button, Pill } from '../components/ui.jsx'
 import {
-  IconArrowRight, IconBook, IconBuilding, IconCheck, IconDonations, IconHand, IconLock, IconMail, IconMenu, IconNeeds, IconPeople, IconShield, IconSpark, IconX
+  IconAI, IconAlert, IconArrowRight, IconBook, IconBuilding, IconCheck, IconDonations, IconGlobe,
+  IconHand, IconLock, IconMail, IconMenu, IconNeeds, IconPeople, IconShield, IconX
 } from '../components/icons.jsx'
 
-const NAV = [['home', 'Home'], ['about', 'About Us'], ['how', 'How It Works'], ['organizations', 'Organizations'], ['impact', 'Our Impact'], ['contact', 'Contact']]
+const NAV = [
+  ['home', 'Home'],
+  ['about', 'About Us'],
+  ['how', 'How It Works'],
+  ['organizations', 'Organizations'],
+  ['impact', 'Our Impact'],
+  ['contact', 'Contact']
+]
+
 const CONTACT_EMAIL = import.meta.env?.VITE_CONTACT_EMAIL || ''
-const NEEDS = [
-  { name: 'Food', text: 'Meals, groceries and kitchen supplies.', color: 'bg-amber-50 text-amber-700' },
-  { name: 'Clothing', text: 'Uniforms, winter wear and bedding.', color: 'bg-sky-50 text-sky-700' },
-  { name: 'Education', text: 'Books, fees and learning materials.', color: 'bg-teal-50 text-teal-700' },
-  { name: 'Healthcare', text: 'Check-ups, medicines and hygiene.', color: 'bg-rose-50 text-rose-600' }
+
+const EXPLORE = [
+  { icon: IconGlobe, title: 'About CareBridge AI', text: 'Learn how the platform coordinates child welfare support.', href: '#about' },
+  { icon: IconCheck, title: 'How It Works', text: 'Understand verification, matching and administrator review.', href: '#how' },
+  { icon: IconAI, title: 'AI-Powered Assistance', text: 'Explore matching, risk analysis and career guidance tools.', href: '#ai' },
+  { icon: IconShield, title: 'Transparency and Trust', text: 'See how accountability and child protection guide the platform.', href: '#trust' }
 ]
+
+const QUICK_ACCESS = [
+  { icon: IconDonations, title: 'Donate Resources', text: 'Connect with verified needs.', toRole: 'donor' },
+  { icon: IconHand, title: 'Volunteer', text: 'Contribute your skills and time.', toRole: 'volunteer' },
+  { icon: IconBuilding, title: 'Organizations', text: 'Learn how organizations join and are verified.', toRole: 'organization' },
+  { icon: IconNeeds, title: 'Find Support', text: 'Explore support and guidance.', toRole: 'organization' }
+]
+
 const STEPS = [
-  ['Organizations are verified', 'An administrator checks each child-care organization before its needs become public.'],
-  ['Needs are published', 'Verified organizations post what they need, with quantity and urgency.'],
-  ['People give and volunteer', 'Donors and volunteers find a need that suits them, with AI suggestions that a person reviews.'],
-  ['Every step is tracked', 'Donations and decisions are recorded so supporters can see what happened.']
+  ['Organization Verification', 'Administrators verify organizations before their needs are published.'],
+  ['Need Publication', 'Verified organizations publish resource requirements, quantities and urgency.'],
+  ['AI-Based Matching', 'AI may suggest suitable donors and volunteers based on skills, interests, location and availability.'],
+  ['Administrator Review', 'Administrators review recommendations and make final decisions.'],
+  ['Resource Coordination', 'Support is coordinated and activities are recorded for transparency.']
 ]
-const STATS = [['verified_organizations', 'Verified organizations'], ['open_needs', 'Open needs'], ['fulfilled_needs', 'Needs fulfilled'], ['confirmed_donations', 'Donations received'], ['registered_donors', 'Donors'], ['registered_volunteers', 'Volunteers'], ['beneficiaries_supported', 'Children supported by fulfilled needs']]
-const URGENCY_TONE = { critical: 'red', high: 'amber', medium: 'sky', low: 'green' }
 
-function Unavailable({ what, onRetry }) {
-  return (
-    <div role="status" className="card flex flex-wrap items-center justify-between gap-3 p-5 text-sm text-ink-muted">
-      <span>{what} can’t be loaded right now. We never show estimated numbers.</span>
-      <Button variant="ghost" onClick={onRetry}>Try again</Button>
-    </div>
-  )
-}
-
-function SectionHead({ eyebrow, title, text }) {
-  return (
-    <div>
-      <p className="text-sm font-semibold uppercase tracking-wide text-teal-700">{eyebrow}</p>
-      {title && <h2 className="mt-2 font-display text-3xl font-bold text-ink">{title}</h2>}
-      <span aria-hidden="true" className="mt-3 block h-1 w-14 rounded-full bg-teal-600" />
-      {text && <p className="mt-4 max-w-3xl text-ink-muted">{text}</p>}
-    </div>
-  )
-}
-
-/** Notice bar built only from real, open needs of verified organizations. Hidden while loading, on error, or when empty. */
-function NoticeBar({ needs }) {
-  const items = (needs.data || []).slice(0, 3)
-  if (!items.length) return null
-  return (
-    <div role="region" aria-label="Urgent needs" className="border-b border-line bg-amber-50">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2 text-sm sm:px-8">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700"><IconNeeds className="h-4 w-4" /> Urgent needs</span>
-        <ul className="flex min-w-0 flex-1 flex-wrap gap-x-6 gap-y-1">
-          {items.map((n) => (
-            <li key={n.id} className="min-w-0 truncate text-ink"><a href="#organizations" className="hover:underline">{n.title}<span className="text-ink-muted"> · {n.organization}</span></a></li>
-          ))}
-        </ul>
-        <a href="#organizations" className="font-semibold text-teal-700 hover:underline">View all</a>
-      </div>
-    </div>
-  )
-}
-
-const QUICK = [
-  { icon: IconDonations, title: 'Donate', text: 'Choose a verified need.', to: '/register?role=donor' },
-  { icon: IconHand, title: 'Volunteer', text: 'Share your skills and time.', to: '/register?role=volunteer' },
-  { icon: IconBuilding, title: 'Organizations', text: 'See who is verified.', href: '#organizations' },
-  { icon: IconBook, title: 'How it works', text: 'Read the beginner guide.', to: '/guide' }
+const NEEDS = [
+  { icon: IconNeeds, title: 'Food', text: 'Meals, groceries and nutritional support.' },
+  { icon: IconHand, title: 'Clothing', text: 'Uniforms, clothing, winter wear and bedding.' },
+  { icon: IconBook, title: 'Education', text: 'Books, school fees, learning materials and laptops.' },
+  { icon: IconShield, title: 'Healthcare', text: 'Medical support, check-ups, medicines and hygiene.' }
 ]
+
+const AI_FEATURES = [
+  ['Donor Matching', 'Surfaces potential donor matches for review using need and profile context.'],
+  ['Volunteer Matching', 'Helps identify volunteer profiles that may fit an organization’s needs.'],
+  ['Predictive Need Analysis', 'Can help review demand patterns when sufficient and relevant data is available.'],
+  ['Fraud and Anomaly Detection', 'Flags unusual patterns for administrator investigation; a flag is not an accusation.'],
+  ['RAG-Based AI Assistant', 'Provides assistance from configured knowledge resources when available.'],
+  ['Career Guidance', 'Supports organizations with career and learning guidance for young people.']
+]
+
+const TRUST = [
+  { icon: IconShield, title: 'Verified First', text: 'Organizations are checked by administrators.' },
+  { icon: IconPeople, title: 'People Decide', text: 'AI suggests and flags. Humans make final decisions.' },
+  { icon: IconLock, title: 'Children Are Protected', text: 'Public pages do not expose children’s personal information.' },
+  { icon: IconCheck, title: 'Every Decision Is Recorded', text: 'Reviews and changes are maintained in an audit trail.' }
+]
+
+function SectionHeading({ id, eyebrow, title, text, centered = false }) {
+  return (
+    <div className={`lp-section-heading${centered ? ' is-centered' : ''}`}>
+      {eyebrow && <p className="lp-eyebrow">{eyebrow}</p>}
+      <h2 id={id}>{title}</h2>
+      {text && <p className="lp-section-intro">{text}</p>}
+    </div>
+  )
+}
 
 export default function Home() {
   const { isAuthenticated, user } = useAuth()
-  const [menu, setMenu] = useState(false)
-  const stats = useAsync(() => api.publicStats(), [])
-  const needs = useAsync(() => api.publicNeeds(), [])
-  const orgs = useAsync(() => api.publicOrganizations(), [])
-  const dash = user?.role === 'admin' ? '/admin' : '/dashboard'
+  const [menuOpen, setMenuOpen] = useState(false)
   const heroMeta = useHeroMeta()
-  // As the page scrolls, the fixed photograph darkens a little so it recedes behind the content (0 at the top, 1 after ~70% of a screen).
-  useEffect(() => {
-    const root = document.querySelector('.lp'); if (!root) return undefined
-    let frame = 0
-    const update = () => { frame = 0; root.style.setProperty('--lp-scroll', String(Math.min(1, window.scrollY / (window.innerHeight * 0.7)).toFixed(3))) }
-    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update) }
-    update(); window.addEventListener('scroll', onScroll, { passive: true })
-    return () => { window.removeEventListener('scroll', onScroll); if (frame) cancelAnimationFrame(frame) }
-  }, [])
-  const fulfilledNeeds = Number(stats.data?.fulfilled_needs || 0)
-  const totalNeeds = fulfilledNeeds + Number(stats.data?.open_needs || 0)   // real counts from verified organizations only
+  const homePath = user?.role === 'admin' ? '/admin' : '/dashboard'
+
+  const rolePath = (role) => {
+    if (!isAuthenticated) return `/register?role=${role}`
+    if (user?.role === 'admin') return '/admin'
+    if (role === 'donor' && user?.role === 'donor') return '/donations'
+    if (role === 'volunteer' && user?.role === 'volunteer') return '/needs'
+    if (role === 'organization' && user?.role === 'organization') return '/needs?new=1'
+    return '/dashboard'
+  }
 
   return (
-    <div className="lp text-ink">
+    <div className="lp">
       <HeroBackdrop meta={heroMeta} />
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-semibold focus:text-teal-800 focus:shadow-lift">Skip to main content</a>
+      <a href="#main" className="lp-skip-link">Skip to main content</a>
 
       <header className="lp-header">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
-          <a href="#home" aria-label="CareBridge AI home"><Logo size={36} showTagline light /></a>
-          <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
+        <div className="lp-header-inner">
+          <a className="lp-brand" href="#home" aria-label="CareBridge AI home"><Logo size={40} light showTagline /></a>
+          <nav aria-label="Main" className="lp-desktop-nav">
             {NAV.map(([id, label]) => <a key={id} href={`#${id}`} className="lp-nav-link">{label}</a>)}
           </nav>
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <ThemeToggle className="lp-icon-btn rounded-xl p-2.5 transition" />
+          <div className="lp-header-actions">
+            <ThemeToggle className="lp-theme-toggle" />
             {isAuthenticated
-              ? <Link to={dash} className="lp-btn lp-btn-primary lp-btn-sm">Open dashboard</Link>
-              : <><Link to="/register" className="lp-btn lp-btn-secondary lp-btn-sm lp-btn-register">Register</Link><Link to="/login" className="lp-btn lp-btn-primary lp-btn-sm">Login</Link></>}
-            <button type="button" className="lp-icon-btn rounded-xl p-2.5 transition lg:hidden" aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} aria-controls="mobile-menu" onClick={() => setMenu((m) => !m)}>{menu ? <IconX /> : <IconMenu />}</button>
+              ? <Link to={homePath} className="lp-button lp-button-primary lp-header-login">Dashboard</Link>
+              : <>
+                  <Link to="/register" className="lp-button lp-button-outline lp-header-register">Register</Link>
+                  <Link to="/login" className="lp-button lp-button-primary lp-header-login">Login</Link>
+                </>}
+            <button
+              type="button"
+              className="lp-menu-toggle"
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={menuOpen}
+              aria-controls="lp-mobile-menu"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {menuOpen ? <IconX /> : <IconMenu />}
+            </button>
           </div>
         </div>
-        {menu && (
-          <nav id="mobile-menu" aria-label="Mobile" className="lp-header-menu px-4 py-2 lg:hidden">
-            {NAV.map(([id, label]) => <a key={id} href={`#${id}`} onClick={() => setMenu(false)} className="lp-nav-link py-2.5">{label}</a>)}
+        {menuOpen && (
+          <nav id="lp-mobile-menu" aria-label="Mobile" className="lp-mobile-menu">
+            {NAV.map(([id, label]) => (
+              <a key={id} href={`#${id}`} className="lp-nav-link" onClick={() => setMenuOpen(false)}>{label}</a>
+            ))}
+            {!isAuthenticated && <Link to="/register" className="lp-mobile-register" onClick={() => setMenuOpen(false)}>Register an account</Link>}
           </nav>
         )}
       </header>
 
       <main id="main">
-        <section id="home" aria-labelledby="hero-title" className="lp-hero lp-hero-full scroll-mt-20">
+        <section id="home" className="lp-hero" aria-labelledby="lp-hero-title">
           <div className="lp-hero-inner">
-            <div className="lp-hero-copy">
-              <p className="lp-eyebrow"><IconShield className="h-4 w-4" aria-hidden="true" /> CareBridge AI · Child welfare, coordinated</p>
-              <h1 id="hero-title" className="lp-title lp-title-serif">
-                <span className="lp-line">Every child deserves</span>{' '}
-                <span className="lp-line">to be <em className="lp-em">seen.</em></span>
-              </h1>
-              <p className="lp-pledge">Together, we make sure they are cared for.</p>
-              <p className="lp-lead">We connect verified care organizations with donors and volunteers, so the food, books, clothing and care a child needs actually arrive, and every delivery is confirmed.</p>
-              <div className="lp-actions">
-                {(() => {
-                  const [first, ...rest] = heroActions(isAuthenticated, user?.role)
-                  return (
-                    <>
-                      <div className="lp-cta">
-                        <Link to={first.to} className="lp-btn lp-btn-primary">{first.label}</Link>
-                        <Link to={first.to} className="lp-arrow" aria-hidden="true" tabIndex={-1}><IconArrowRight className="h-5 w-5" /></Link>
-                      </div>
-                      {rest.length > 0 && <div className="lp-more">{rest.map((a) => <Link key={a.to} to={a.to} className={`lp-btn lp-btn-sm lp-btn-${a.kind}`}>{a.label}</Link>)}</div>}
-                    </>
-                  )
-                })()}
-              </div>
-              {totalNeeds > 0 && (
-                <div className="lp-progress" role="group" aria-label="Verified needs fulfilled">
-                  <p><strong>{fulfilledNeeds.toLocaleString('en-IN')}</strong> of {totalNeeds.toLocaleString('en-IN')} verified needs fulfilled</p>
-                  <div className="lp-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={totalNeeds} aria-valuenow={fulfilledNeeds} aria-label="Verified needs fulfilled"><span style={{ width: `${Math.round((fulfilledNeeds / totalNeeds) * 100)}%` }} /></div>
-                  <p className="lp-progress-sub">{Number(stats.data.open_needs || 0).toLocaleString('en-IN')} still open · {Number(stats.data.verified_organizations || 0).toLocaleString('en-IN')} verified organizations</p>
-                </div>
-              )}
+            <p className="lp-hero-brand">CAREBRIDGE AI</p>
+            <p className="lp-hero-kicker">Child Welfare Resource Coordination</p>
+            <h1 id="lp-hero-title">Every Child Deserves to <span>Be Seen.</span></h1>
+            <p className="lp-hero-subtitle">Connecting Hearts, Fulfilling Needs.</p>
+            <p className="lp-hero-description">
+              CareBridge AI connects verified child-care organizations with donors and volunteers to coordinate essential resources, education, healthcare and support.
+            </p>
+            <div className="lp-hero-actions">
+              <Link to={rolePath('donor')} className="lp-button lp-button-primary">Donate Resources</Link>
+              <Link to={rolePath('volunteer')} className="lp-button lp-button-outline">Become a Volunteer</Link>
+              <Link to={rolePath('organization')} className="lp-button lp-button-text">Find Support</Link>
             </div>
-            {heroMeta === null && <div className="lp-hero-media"><HeroMedia needs={needs} panelOnly /></div>}
-          </div>
-          <HeroCredit meta={heroMeta} />
-        </section>
-
-        <div className="lp-sheet-first">
-          <NoticeBar needs={needs} />
-        <section aria-label="Quick links" className="lp-sheet px-4 pb-2 pt-10 sm:px-8">
-          <ul className="mx-auto grid max-w-6xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {QUICK.map(({ icon: Icon, title, text, to, href }) => {
-              const inner = (<><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700"><Icon className="h-5 w-5" /></span><span><span className="block font-display font-bold text-ink">{title}</span><span className="block text-sm text-ink-muted">{text}</span></span></>)
-              const cls = 'card card-hover flex items-center gap-3 p-4'
-              return <li key={title}>{to ? <Link to={to} className={cls}>{inner}</Link> : <a href={href} className={cls}>{inner}</a>}</li>
-            })}
-          </ul>
-        </section>
-        </div>
-
-        <section id="about" className="lp-sheet scroll-mt-20 px-4 py-16 sm:px-8">
-          <div className="mx-auto max-w-6xl">
-            <SectionHead eyebrow="About CareBridge AI" title="One place to coordinate care, resources and kindness." text="Child-care organizations list what they need. Donors and volunteers see verified needs and choose how to help. AI suggests matches and flags anything unusual, and a person always makes the decision." />
+            <HeroCredit meta={heroMeta} />
           </div>
         </section>
 
-        <section id="how" className="lp-sheet-alt scroll-mt-20 border-y border-line px-4 py-16 sm:px-8">
-          <div className="mx-auto max-w-6xl">
-            <SectionHead eyebrow="How it works" title="How the platform works" />
-            <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {STEPS.map(([title, text], i) => (
-                <li key={title} className="card card-hover p-5"><span className="grid h-8 w-8 place-items-center rounded-full bg-teal-700 text-sm font-bold text-white">{i + 1}</span><h3 className="mt-3 font-semibold text-ink">{title}</h3><p className="mt-1 text-sm text-ink-muted">{text}</p></li>
+        <section id="explore" className="lp-section lp-section-white" aria-labelledby="lp-explore-title">
+          <div className="lp-container">
+            <SectionHeading id="lp-explore-title" eyebrow="Information" title="Explore CareBridge AI" centered />
+            <div className="lp-explore-grid">
+              {EXPLORE.map(({ icon: Icon, title, text, href }) => (
+                <a key={title} className="lp-info-block" href={href}>
+                  <span className="lp-small-icon"><Icon /></span>
+                  <span className="lp-block-copy">
+                    <span className="lp-block-title">{title}</span>
+                    <span className="lp-block-text">{text}</span>
+                  </span>
+                  <IconArrowRight className="lp-block-arrow" />
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="organizations" className="lp-section lp-section-soft" aria-labelledby="lp-access-title">
+          <div className="lp-container">
+            <SectionHeading id="lp-access-title" eyebrow="Get involved" title="Quick Access" text="Choose a path to participate in the CareBridge AI community." />
+            <div className="lp-quick-grid">
+              {QUICK_ACCESS.map(({ icon: Icon, title, text, toRole }) => (
+                <Link to={rolePath(toRole)} className="lp-quick-link" key={title}>
+                  <span className="lp-small-icon"><Icon /></span>
+                  <span className="lp-block-copy">
+                    <span className="lp-block-title">{title}</span>
+                    <span className="lp-block-text">{text}</span>
+                  </span>
+                  <IconArrowRight className="lp-block-arrow" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="about" className="lp-section lp-section-white" aria-labelledby="lp-about-title">
+          <div className="lp-container lp-about-layout">
+            <SectionHeading
+              id="lp-about-title"
+              eyebrow="About CareBridge AI"
+              title="One Platform. Many Ways to Make a Difference."
+              text="CareBridge AI is a child welfare coordination platform connecting verified organizations, donors and volunteers. AI-based matching and risk detection can assist with resource coordination and decision-making, while administrators remain responsible for final decisions."
+            />
+            <ul className="lp-about-points">
+              <li><IconCheck /> Verified organization coordination</li>
+              <li><IconCheck /> Donor and volunteer matching support</li>
+              <li><IconCheck /> Transparent resource tracking</li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="how" className="lp-section lp-section-soft" aria-labelledby="lp-how-title">
+          <div className="lp-container">
+            <SectionHeading id="lp-how-title" eyebrow="Our process" title="How It Works" text="A straightforward process brings verified organizations and supporters together." centered />
+            <ol className="lp-process">
+              {STEPS.map(([title, text], index) => (
+                <li className="lp-process-step" key={title}>
+                  <span className="lp-process-number">{String(index + 1).padStart(2, '0')}</span>
+                  {index < STEPS.length - 1 && <span className="lp-process-line" aria-hidden="true" />}
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </li>
               ))}
             </ol>
-            <h3 className="mt-14 font-display text-2xl font-bold text-ink">From a child&apos;s need to a better outcome</h3>
-            <p className="mt-2 max-w-2xl text-ink-muted">Information comes in, AI analyses it, an administrator reviews and approves, support reaches the child, and every step is recorded.</p>
-            <div className="mt-6"><WorkflowBoard /></div>
-            <p className="mt-6"><Link to="/guide" className="btn-soft"><IconBook className="h-4 w-4" /> Read the beginner guide</Link></p>
+            <p className="lp-process-note"><IconShield /> AI suggestions are advisory. Administrators make final decisions.</p>
           </div>
         </section>
 
-        <section id="needs" className="lp-sheet scroll-mt-20 px-4 py-16 sm:px-8">
-          <div className="mx-auto max-w-6xl">
-            <SectionHead eyebrow="Essential needs" title="What children need most" />
-            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {NEEDS.map((n) => <div key={n.name} className="card card-hover p-5"><span className={`inline-block rounded-lg px-2.5 py-1 text-sm font-semibold ${n.color}`}>{n.name}</span><p className="mt-3 text-sm text-ink-muted">{n.text}</p></div>)}
-            </div>
-          </div>
-        </section>
-
-        <section id="organizations" className="lp-sheet-alt scroll-mt-20 border-y border-line px-4 py-16 sm:px-8">
-          <div className="mx-auto max-w-6xl">
-            <SectionHead eyebrow="Verified organizations" title="Organizations reviewed by an administrator" />
-            <div className="mt-6">
-              {orgs.error ? <Unavailable what="The organization list" onRetry={orgs.reload} /> : orgs.loading && !orgs.data ? <p className="text-sm text-ink-muted">Loading…</p> : orgs.data.length === 0 ? <p className="card p-5 text-sm text-ink-muted">No organizations have been verified yet.</p> : (
-                <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{orgs.data.map((o) => (
-                  <li key={o.id} className="card card-hover p-5"><p className="flex items-center gap-2 font-semibold text-ink"><IconBuilding className="h-4 w-4 text-teal-700" />{o.name}</p>
-                    {o.about && <p className="mt-2 text-sm text-ink-muted">{o.about}</p>}
-                    {o.website && <a href={o.website} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-semibold text-sky-600 hover:underline">Website<span className="sr-only"> of {o.name} (opens in a new tab)</span></a>}
-                    <p className="mt-3"><Pill tone="green"><IconCheck className="h-3.5 w-3.5" /> Verified</Pill></p></li>
-                ))}</ul>
-              )}
-            </div>
-            <h3 className="mt-12 font-display text-xl font-bold text-ink">Urgent needs</h3>
-            <div className="mt-4">
-              {needs.error ? <Unavailable what="Urgent needs" onRetry={needs.reload} /> : needs.loading && !needs.data ? <p className="text-sm text-ink-muted">Loading…</p> : needs.data.length === 0 ? <p className="card p-5 text-sm text-ink-muted">There are no open needs from verified organizations right now.</p> : (
-                <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{needs.data.map((n) => (
-                  <li key={n.id} className="card card-hover p-5"><div className="flex items-start justify-between gap-2"><p className="font-semibold text-ink">{n.title}</p><Pill tone={URGENCY_TONE[n.urgency] || 'gray'} className="capitalize">{n.urgency}</Pill></div>
-                    <p className="mt-1 text-sm text-ink-muted">{n.category} · quantity {n.quantity}</p><p className="mt-1 text-xs text-ink-muted">{n.organization}{n.required_by ? ` · needed by ${new Date(n.required_by).toLocaleDateString()}` : ''}</p></li>
-                ))}</ul>
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section id="opportunities" className="lp-sheet scroll-mt-20 px-4 py-16 sm:px-8">
-          <div className="mx-auto grid max-w-6xl gap-4 sm:grid-cols-2">
-            <div className="card card-hover p-6"><IconDonations className="h-6 w-6 text-teal-700" /><h3 className="mt-3 font-display text-xl font-bold text-ink">Donate</h3><p className="mt-1 text-sm text-ink-muted">Choose a verified need and record your gift. You can follow it in your donation history.</p><Link to="/register?role=donor" className="btn-primary mt-4">Become a donor</Link></div>
-            <div className="card card-hover p-6"><IconHand className="h-6 w-6 text-teal-700" /><h3 className="mt-3 font-display text-xl font-bold text-ink">Volunteer</h3><p className="mt-1 text-sm text-ink-muted">Share your skills and time with organizations that need them.</p><Link to="/register?role=volunteer" className="btn-primary mt-4">Become a volunteer</Link></div>
-          </div>
-        </section>
-
-        <section id="impact" className="lp-sheet-alt scroll-mt-20 border-y border-line px-4 py-16 sm:px-8">
-          <div className="mx-auto max-w-6xl">
-            <SectionHead eyebrow="Our impact" title="Live figures from the platform" />
-            <div className="mt-6">
-              {stats.error ? <Unavailable what="Impact statistics" onRetry={stats.reload} /> : stats.loading && !stats.data ? <p className="text-sm text-ink-muted">Loading…</p> : (
-                <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{STATS.map(([key, label]) => (
-                  <div key={key} className="card border-l-4 border-l-teal-700 p-5"><dd className="font-display text-3xl font-bold text-teal-700">{Number(stats.data[key] ?? 0).toLocaleString('en-IN')}</dd><dt className="mt-1 text-sm text-ink-muted">{label}</dt></div>
-                ))}</dl>
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section id="trust" className="lp-sheet scroll-mt-20 px-4 py-16 sm:px-8">
-          <div className="mx-auto max-w-6xl">
-            <SectionHead eyebrow="Transparency and trust" title="Built to be accountable" />
-            <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {[[IconShield, 'Verified first', 'Needs from organizations an administrator has not verified are never shown here.'], [IconSpark, 'People decide', 'AI suggests and flags. It never approves, rejects or accuses on its own.'], [IconLock, 'Children are protected', 'No names, photos or records of children appear on public pages.'], [IconPeople, 'Every decision is recorded', 'Reviews and changes are saved in an audit trail.']].map(([Icon, title, text]) => (
-                <li key={title} className="card card-hover p-5"><Icon className="h-5 w-5 text-teal-700" /><h3 className="mt-3 font-semibold text-ink">{title}</h3><p className="mt-1 text-sm text-ink-muted">{text}</p></li>
+        <section id="needs" className="lp-section lp-section-white" aria-labelledby="lp-needs-title">
+          <div className="lp-container">
+            <SectionHeading id="lp-needs-title" eyebrow="Areas of support" title="Supporting Every Essential Need." text="Organizations coordinate practical support through four essential categories." />
+            <div className="lp-needs-grid">
+              {NEEDS.map(({ icon: Icon, title, text }) => (
+                <article className="lp-need-item" key={title}>
+                  <span className="lp-small-icon"><Icon /></span>
+                  <div><h3>{title}</h3><p>{text}</p></div>
+                </article>
               ))}
-            </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="ai" className="lp-section lp-section-soft" aria-labelledby="lp-ai-title">
+          <div className="lp-container">
+            <SectionHeading id="lp-ai-title" eyebrow="Responsible technology" title="AI-Powered Assistance" text="Capabilities are intended to assist people with recommendations and review. Availability depends on configuration and relevant data." />
+            <div className="lp-feature-grid">
+              {AI_FEATURES.map(([title, text], index) => (
+                <article className="lp-feature-item" key={title}>
+                  <span className="lp-feature-index">{String(index + 1).padStart(2, '0')}</span>
+                  <div><h3>{title}</h3><p>{text}</p></div>
+                </article>
+              ))}
+            </div>
+            <p className="lp-ai-note"><IconAlert /> AI assists and flags. Administrators review recommendations and make final decisions.</p>
+          </div>
+        </section>
+
+        <section id="trust" className="lp-section lp-section-white" aria-labelledby="lp-trust-title">
+          <div className="lp-container">
+            <SectionHeading id="lp-trust-title" eyebrow="Our commitments" title="Transparency and Trust" text="Accountability and child protection are central to responsible coordination." centered />
+            <div className="lp-trust-grid">
+              {TRUST.map(({ icon: Icon, title, text }) => (
+                <article className="lp-trust-item" key={title}>
+                  <span className="lp-small-icon"><Icon /></span>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="impact" className="lp-impact" aria-labelledby="lp-impact-title">
+          <div className="lp-container lp-impact-inner">
+            <p className="lp-eyebrow">Our Impact</p>
+            <h2 id="lp-impact-title">A clearer, more accountable path to support.</h2>
+            <p>By bringing verification, resource coordination and human review into one process, CareBridge AI helps communities work together with greater clarity.</p>
+          </div>
+        </section>
+
+        <section className="lp-cta-section" aria-labelledby="lp-cta-title">
+          <div className="lp-container lp-cta-inner">
+            <div>
+              <p className="lp-eyebrow">Take part</p>
+              <h2 id="lp-cta-title">Together, We Can Make a Difference.</h2>
+              <p>Be part of a connected community supporting children through resources, education and care.</p>
+            </div>
+            <div className="lp-cta-actions">
+              <Link to={rolePath('donor')} className="lp-button lp-button-primary">Donate Resources</Link>
+              <Link to={rolePath('volunteer')} className="lp-button lp-button-outline">Become a Volunteer</Link>
+              <Link to={rolePath('organization')} className="lp-button lp-button-text">Register Your Organization</Link>
+            </div>
           </div>
         </section>
       </main>
 
-      <footer id="contact" className="site-footer scroll-mt-20 px-4 pb-6 pt-12 text-white sm:px-8">
-        <div className="mx-auto grid max-w-6xl gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div><Logo size={34} light showTagline /><p className="mt-3 max-w-xs text-sm text-teal-100">Connecting verified child-care organizations with donors and volunteers.</p></div>
-          <div><h2 className="lp-footer-head text-sm font-semibold uppercase tracking-wide">Contact</h2>
-            {CONTACT_EMAIL ? <a href={`mailto:${CONTACT_EMAIL}`} className="mt-2 inline-flex items-center gap-2 text-sm text-white hover:underline"><IconMail className="h-4 w-4" />{CONTACT_EMAIL}</a>
-              : <p className="mt-2 text-sm text-teal-100">Public contact details have not been added yet. Registered users can reach an administrator from inside the platform.</p>}</div>
-          <div><h2 className="lp-footer-head text-sm font-semibold uppercase tracking-wide">Explore</h2>
-            <ul className="mt-2 space-y-1 text-sm">{NAV.map(([id, label]) => <li key={id}><a href={`#${id}`} className="text-teal-100 hover:text-white hover:underline">{label}</a></li>)}<li><Link to="/guide" className="text-teal-100 hover:text-white hover:underline">How it works (guide)</Link></li></ul></div>
-          <div><h2 className="lp-footer-head text-sm font-semibold uppercase tracking-wide">Account</h2>
-            <ul className="mt-2 space-y-1 text-sm">
-              <li><Link to="/login" className="text-teal-100 hover:text-white hover:underline">Login</Link></li>
-              <li><Link to="/register" className="text-teal-100 hover:text-white hover:underline">Register</Link></li>
-              <li><Link to="/forgot-password" className="text-teal-100 hover:text-white hover:underline">Forgot password</Link></li>
-              <li><Link to="/admin/login" className="text-teal-100 hover:text-white hover:underline">Administrator login</Link></li>
-            </ul></div>
+      <footer id="contact" className="lp-footer">
+        <div className="lp-container">
+          <div className="lp-footer-grid">
+            <div className="lp-footer-brand">
+              <a href="#home" aria-label="CareBridge AI home"><Logo size={40} light showTagline /></a>
+              <p>CareBridge AI connects verified child-care organizations with donors and volunteers to coordinate resources and support.</p>
+            </div>
+            <div>
+              <h2>Explore</h2>
+              <ul>{NAV.map(([id, label]) => <li key={id}><a href={`#${id}`}>{label}</a></li>)}</ul>
+            </div>
+            <div>
+              <h2>Account</h2>
+              <ul>
+                <li><Link to="/login">Login</Link></li>
+                <li><Link to="/register">Register</Link></li>
+                <li><Link to="/forgot-password">Forgot Password</Link></li>
+                <li><Link to="/admin/login">Administrator Login</Link></li>
+              </ul>
+            </div>
+            <div className="lp-footer-contact">
+              <h2>Contact</h2>
+              {CONTACT_EMAIL
+                ? <a href={`mailto:${CONTACT_EMAIL}`}><IconMail />{CONTACT_EMAIL}</a>
+                : <p>For platform support, sign in to reach the CareBridge AI team.</p>}
+              <Link to="/login" className="lp-footer-support">Go to sign in <IconArrowRight /></Link>
+            </div>
+          </div>
+          <div className="lp-footer-bottom">
+            <span>© 2026 CareBridge AI. Connecting Hearts, Fulfilling Needs.</span>
+            <span>AI recommends. Administrators decide.</span>
+          </div>
         </div>
-        <p className="mx-auto mt-8 max-w-6xl border-t border-white/15 pt-4 text-xs text-teal-200">© {new Date().getFullYear()} CareBridge AI. Connecting Hearts, Fulfilling Needs.</p>
       </footer>
     </div>
   )

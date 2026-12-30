@@ -153,30 +153,16 @@ def delivery_remind(payload: dict, ctx: JobContext) -> None:
         db.close()
 
 
-@handler("payments.reconcile")
-def payments_reconcile(payload: dict, ctx: JobContext, transport=None, env=None) -> None:
-    """Orders still 'created' after 15 minutes: ask Razorpay what happened (a webhook may have been missed). Only a CAPTURED payment whose
-    amount equals the amount we set moves an order forward; anything else is left alone for a human to look at."""
-    from datetime import timedelta
-    from ..services import payments
-    from ..services.maps_http import MapsError
-    env = os.environ if env is None else env
-    if not payments.enabled(env):
-        return
+@handler("upi.expire_stale")
+def upi_expire_stale(payload: dict, ctx: JobContext, env=None) -> None:
+    """Mark Direct UPI donation requests left pending without a UTR/RRN past UPI_PENDING_EXPIRY_HOURS as expired."""
+    from ..services import direct_upi
+
+    hours = direct_upi.pending_expiry_hours(os.environ if env is None else env)
     db = _session()
     try:
-        now = _now()
-        for t in db.query(models.PaymentTransaction).filter(models.PaymentTransaction.status == "created", models.PaymentTransaction.created_at < now - timedelta(minutes=15),
-                                                          models.PaymentTransaction.created_at > now - timedelta(days=7)).limit(50).all():
-            try:
-                found = payments.fetch_order_payments(t.razorpay_order_id, env, transport)
-            except MapsError as e:
-                if e.code in ("unavailable",):
-                    raise RetryableError("razorpay_unavailable") from None
-                continue
-            paid = [p for p in found if p["status"] == "captured" and p["amount"] == t.amount_paise]
-            if paid and not t.razorpay_payment_id:
-                t.razorpay_payment_id, t.status, t.updated_at = paid[0]["id"], payments.next_status(t.status, "payment.captured"), now
-        db.commit()
+        count = direct_upi.expire_stale_pending_donations(db, max_age_hours=hours)
+        if count:
+            db.commit()
     finally:
         db.close()

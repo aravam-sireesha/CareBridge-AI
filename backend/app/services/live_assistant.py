@@ -136,7 +136,7 @@ def build_analysis(db: Session, viewer: dict, intents: list[str] | None = None, 
         if "donors" in wanted or focus.get("donors"):
             ctx2 = donor_ml.DonorContext(db, now)
             scope_donors = ctx2.donors if role == "admin" else [d for d in ctx2.donors if d.organization_id == viewer.get("organization_id")]
-            stats = _gift_stats(db)
+            stats = _gift_stats(db, viewer.get("organization_id") if role == "organization" else None)
             if "donors" in wanted:
                 result["donor_insights"] = _donor_insights(db, viewer, scope_donors, stats, open_needs, ctx2.donors, orgs, now)
                 result["sources"].append({"title": "Donor analytics (live)", "source": "donors, donations tables",
@@ -165,9 +165,12 @@ def build_analysis(db: Session, viewer: dict, intents: list[str] | None = None, 
     return result
 
 
-def _gift_stats(db: Session) -> dict[int, dict]:
+def _gift_stats(db: Session, organization_id: int | None = None) -> dict[int, dict]:
     stats: dict[int, dict] = {}
-    for g in db.query(Donation).all():
+    query = db.query(Donation)
+    if organization_id is not None:
+        query = query.join(Need, Need.id == Donation.need_id).filter(Need.org_id == organization_id)
+    for g in query.all():
         s = stats.setdefault(g.donor_id, {"gifts": 0, "total": 0.0, "last": None, "needs": []})
         s["gifts"] += 1
         s["total"] += float(g.amount or 0)

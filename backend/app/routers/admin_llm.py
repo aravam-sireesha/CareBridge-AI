@@ -28,7 +28,9 @@ def status(admin: dict = Depends(require_admin), db: Session = Depends(get_db)):
         "timeout_seconds": cfg.timeout if cfg else None,
         "max_retries": llm.max_retries(),
         "daily_request_limit": llm.daily_limit() or None,
-        "embedding_model": f"{embeddings.MODEL_NAME} (runs locally, no API key)",
+        "embedding_provider": embeddings.provider_name(),
+        "embedding_model": embeddings.model_id() or "Disabled",
+        "embedding_configured": embeddings.model_id() is not None,
         "usage": llm_usage.summary(db),
         "cost_note": "Estimated cost is not shown: it needs per-token prices and usage counts the provider does not always return. Request counts, failures and latency are real.",
     }

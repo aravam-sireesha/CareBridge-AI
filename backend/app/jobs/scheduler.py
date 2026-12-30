@@ -20,7 +20,7 @@ SCHEDULE = (
     Periodic("delivery.scan", 3600),           # overdue deliveries, receipts nobody confirmed
     Periodic("otp.purge", 3600),               # expired one-time codes and reset tokens
     Periodic("location.purge", 6 * 3600),      # trail points past the retention period
-    Periodic("payments.reconcile", 900),       # orders whose webhook may have been missed (does nothing while payments are off)
+    Periodic("upi.expire_stale", 3600),         # expire abandoned pending Direct UPI QR requests without UTR/RRN
 )
 
 

@@ -63,8 +63,8 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
   return data
 }
 
-/** Download a file (CSV report, template) with the signed-in token and hand it to the browser. */
-export async function downloadFile(path, fallbackName = 'download.csv') {
+/** Download a file with the signed-in token and hand it to the browser. */
+export async function downloadFile(path, fallbackName = 'download') {
   const token = tokenStore.get()
   let res
   try { res = await fetch(`${BASE_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }) }
@@ -286,14 +286,14 @@ export const api = {
 
   // --- Reports, bulk upload, public landing data ---
   reportTypes: () => get('/reports/types'),
-  downloadReport: (type, params) => downloadFile(`/reports/${type}${qs(params)}`),
+  getReport: (type, params) => get(`/reports/${type}${qs(params)}`),
   downloadNeedTemplate: () => downloadFile('/needs/bulk/template', 'carebridge-needs-template.csv'),
   validateBulkNeeds: (body) => post('/needs/bulk/validate', body),
   importBulkNeeds: (body) => post('/needs/bulk/import', body),
   publicStats: () => request('/public/stats', { auth: false }),
   publicNeeds: () => request('/public/needs', { auth: false }),
   publicOrganizations: () => request('/public/organizations', { auth: false }),
-  listChildrenSummary: () => get('/children/?view=summary'),
+  listChildrenSummary: (filters) => get(`/children/${qs({ ...filters, view: 'summary' })}`),
 
   // --- Dashboard + health ---
   dashboard: () => get('/dashboard/summary'),
@@ -305,14 +305,38 @@ export const api = {
   verifyOrganization: (id, verified) => request(`/organizations/${id}/verification`, { method: 'PATCH', body: { verified } }),
 
   // --- Children + career guidance ---
-  listChildren: () => get('/children/'),
+  listChildren: (filters) => get(`/children/${qs(filters)}`),
   getChild: (id) => get(`/children/${id}`),
   createChild: (body) => post('/children/', body),
+  updateChild: (id, body) => request(`/children/${id}`, { method: 'PUT', body }),
+  deleteChild: (id) => request(`/children/${id}`, { method: 'DELETE' }),
+  listChildPhotos: (id) => get(`/documents${qs({ owner_type: 'child', owner_id: id })}`),
+  uploadDocument: (body) => post('/documents', body),
+  getDocumentUrl: (id) => get(`/documents/${id}/url`),
   getCareerProfile: (childId) => get(`/career/profiles/${childId}`),
   saveCareerProfile: (childId, body) => post(`/career/profiles/${childId}`, body),
   listRecommendations: (childId) => get(`/career/recommendations/${childId}`),
   recommendCareer: (childId) => post(`/career/recommend/${childId}`),
   careerFeedback: (recId, body) => post(`/career/${recId}/feedback`, body),
+
+  // --- Organization Career Guidance ---
+  listCareerCatalog: () => get('/career-guidance/catalog'),
+  listCareerAssessments: (childId) => get(`/career-guidance/children/${childId}/assessments`),
+  createCareerAssessment: (childId, body) => post(`/career-guidance/children/${childId}/assessments`, body),
+  listCareerPathwayRecommendations: (childId) => get(`/career-guidance/children/${childId}/recommendations`),
+  generateCareerRecommendations: (childId) => post(`/career-guidance/children/${childId}/recommendations/generate`),
+  reviewCareerRecommendation: (id, body) => request(`/career-guidance/recommendations/${id}/review`, { method: 'PATCH', body }),
+  createCareerRecommendationGoals: (id) => post(`/career-guidance/recommendations/${id}/goals`),
+  listCareerProgress: (childId) => get(`/career-guidance/children/${childId}/progress`),
+  createCareerProgress: (childId, body) => post(`/career-guidance/children/${childId}/progress`, body),
+  updateCareerProgress: (id, body) => request(`/career-guidance/progress/${id}`, { method: 'PATCH', body }),
+  getCareerMentor: (childId) => get(`/career-guidance/children/${childId}/mentor`),
+  assignCareerMentor: (childId, volunteerId) => request(`/career-guidance/children/${childId}/mentor`, { method: 'PUT', body: { volunteer_id: volunteerId } }),
+  listCareerSessions: (childId) => get(`/career-guidance/children/${childId}/sessions`),
+  createCareerSession: (childId, body) => post(`/career-guidance/children/${childId}/sessions`, body),
+  updateCareerSession: (id, body) => request(`/career-guidance/sessions/${id}`, { method: 'PATCH', body }),
+  listCareerResources: () => get('/career-guidance/resources'),
+  createCareerResource: (body) => post('/career-guidance/resources', body),
 
   // --- Needs + alerts ---
   listNeeds: () => get('/needs/'),
@@ -329,6 +353,37 @@ export const api = {
   createVolunteer: (body) => post('/volunteers/', body),
   listDonations: () => get('/donations/'),
   createDonation: (body) => post('/donations/', body),
+  upiDonationOptions: () => get('/payments/upi/options'),
+  organizationUpiSettings: () => get('/payments/upi/settings'),
+  submitUpiSettings: (body) => request('/payments/upi/settings', { method: 'PUT', body }),
+  uploadUpiQrImage: (body) => post('/payments/upi/settings/qr-image', body),
+  deleteUpiQrImage: () => request('/payments/upi/settings/qr-image', { method: 'DELETE' }),
+  adminUpiSettings: (params = {}) => get(`/payments/upi/admin/settings${qs(params)}`),
+  reviewUpiSettings: (organizationId, body) => post(`/payments/upi/admin/settings/${organizationId}/review`, body),
+  createUpiDonation: (body) => post('/payments/upi/donations', body),
+  upiDonationQr: (id) => get(`/payments/upi/donations/${id}/qr`),
+  upiDonationAudit: (id) => get(`/payments/upi/donations/${id}/audit`),
+  submitUpiReference: (id, body) => post(`/payments/upi/donations/${id}/reference`, body),
+  myUpiDonations: () => get('/payments/upi/my'),
+  upiImpact: () => get('/payments/upi/impact'),
+  organizationUpiDonations: () => get('/payments/upi/organization'),
+  reconcileUpiDonation: (id, body) => post(`/payments/upi/donations/${id}/reconcile`, body),
+  createUpiAllocation: (id, body) => post(`/payments/upi/donations/${id}/allocations`, body),
+  adminUpiDonations: (params = {}) => get(`/payments/upi/admin/donations${qs(params)}`),
+  expireStaleUpiDonations: (params = {}) => post(`/payments/upi/admin/expire-stale${qs(params)}`, {}),
+  duplicateUpiReferences: () => get('/payments/upi/admin/duplicates'),
+  upiAuditHistory: () => get('/payments/upi/audit'),
+  upiReceipt: (id) => get(`/payments/upi/donations/${id}/receipt`),
+  fetchProtectedBlobUrl: async (path) => {
+    const token = tokenStore.get()
+    const res = await fetch(`${BASE_URL}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    })
+    if (!res.ok) throw new ApiError(`Could not load image (${res.status})`, res.status)
+    return URL.createObjectURL(await res.blob())
+  },
+  submitPaymentOnboarding: (id, body) => request(`/organizations/${id}/payment-onboarding`, { method: 'PUT', body }),
+  controlOrganizationPayment: (id, body) => request(`/organizations/${id}/payment`, { method: 'PATCH', body }),
 
   // --- Fraud ---
   listFraudFlags: () => get('/fraud/flags'),
@@ -366,5 +421,6 @@ export const api = {
   reindexKnowledge: () => post('/assistant/reindex'),
   listKnowledge: () => get('/assistant/knowledge'),
   addKnowledge: (body) => post('/assistant/knowledge', body),
+  updateKnowledge: (id, body) => request(`/assistant/knowledge/${id}`, { method: 'PATCH', body }),
   uploadKnowledge: (body) => post('/assistant/knowledge/upload', body)
 }

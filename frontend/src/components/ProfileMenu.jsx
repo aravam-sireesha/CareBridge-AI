@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth, useLogout } from '../context/AuthContext.jsx'
 import { useTheme } from '../context/ThemeContext.jsx'
 import StatusBadge from './StatusBadge.jsx'
-import { IconLogout, IconMoon, IconMonitor, IconSettings, IconSun, IconUser } from './icons.jsx'
+import { IconChevronRight, IconLogout, IconMoon, IconMonitor, IconSettings, IconSun, IconUser } from './icons.jsx'
 
 export const THEME_OPTIONS = [
   { key: 'light', label: 'Light', icon: IconSun },
@@ -54,12 +54,14 @@ export default function ProfileMenu() {
   }, [open])
 
   const name = user?.name || 'User'
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('')
   return (
     <div className="relative" ref={ref}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Open profile menu"
-        className="flex items-center gap-2.5 rounded-full bg-white py-1 pl-1 pr-3 ring-1 ring-line transition hover:ring-teal-300">
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-teal-500 to-sky-600 text-sm font-bold text-white">{name.charAt(0).toUpperCase()}</span>
-        <span className="hidden max-w-[10rem] truncate text-sm font-semibold text-ink sm:block">{name}</span>
+        className="flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-2 text-left transition hover:bg-bg">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-amber-200 bg-teal-50 text-xs font-bold text-teal-800">{initials}</span>
+        <span className="hidden max-w-[10rem] sm:block"><span className="block truncate text-xs font-semibold leading-tight text-ink">{name}</span><span className="block text-[10px] capitalize leading-tight text-ink-muted">{user?.role}</span></span>
+        <IconChevronRight className="hidden h-3.5 w-3.5 rotate-90 text-ink-muted sm:block" />
       </button>
       {open && (
         <div role="menu" className="animate-pop absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-line bg-white p-3 shadow-lift">

@@ -20,7 +20,7 @@ export function LogoMark({ size = 40, className = '' }) {
   )
 }
 
-export default function Logo({ size = 40, light = false, showTagline = false, compact = false, className = '' }) {
+export default function Logo({ size = 40, light = false, showTagline = false, compact = false, className = '', tagline = 'Connecting Hearts, Fulfilling Needs.' }) {
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <LogoMark size={size} />
@@ -30,7 +30,7 @@ export default function Logo({ size = 40, light = false, showTagline = false, co
         </span>
         {showTagline && (
           <span className={`mt-1 block text-[11px] font-medium ${light ? 'text-white/75' : 'text-ink-muted'}`}>
-            Connecting Hearts, Fulfilling Needs.
+            {tagline}
           </span>
         )}
       </span>

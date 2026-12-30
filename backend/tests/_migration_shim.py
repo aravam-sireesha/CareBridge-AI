@@ -13,7 +13,7 @@ class _Type:
     def __call__(self, *a, **k): return self
 
 
-Integer, Float, DateTime, Text = _Type("INTEGER"), _Type("REAL"), _Type("TIMESTAMP"), _Type("TEXT")
+Integer, Float, Date, DateTime, JSON, Text = _Type("INTEGER"), _Type("REAL"), _Type("DATE"), _Type("TIMESTAMP"), _Type("JSON"), _Type("TEXT")
 Boolean = _Type("BOOLEAN")
 
 
@@ -39,6 +39,8 @@ class _Func:
 
 func = _Func()
 
+def false(): return "0"
+
 
 class Column:
     def __init__(self, name, type_, *rest, nullable=True, server_default=None, primary_key=False):
@@ -57,6 +59,8 @@ class _Inspector:
     def __init__(self, conn): self.conn = conn
     def get_table_names(self): return [r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
     def get_columns(self, table): return [{"name": r[1], "nullable": not r[3]} for r in self.conn.execute(f'PRAGMA table_info("{table}")')]
+    def get_indexes(self, table):
+        return [{"name": r[1], "unique": bool(r[2])} for r in self.conn.execute(f'PRAGMA index_list("{table}")')]
 
 
 def inspect(bind): return _Inspector(bind)
@@ -73,13 +77,17 @@ class _Op:
         lines += [(f'CONSTRAINT "{i.name}" ' if i.name else "") + "UNIQUE (" + ", ".join(f'"{c}"' for c in i.cols) + ")" for i in items if isinstance(i, UniqueConstraint)]
         self.conn.execute(f'CREATE TABLE "{name}" ({", ".join(lines)})')
     def add_column(self, table, column):
-        if column.fk or (not column.nullable and column.default is None):
+        if not column.nullable and column.default is None:
             raise AssertionError("an additive migration must not add a NOT NULL column without a default")
-        self.conn.execute(f'ALTER TABLE "{table}" ADD COLUMN {column.ddl()}')
+        ddl = column.ddl()
+        if column.fk: ddl += f' REFERENCES "{column.fk.table}"("{column.fk.column}")'
+        self.conn.execute(f'ALTER TABLE "{table}" ADD COLUMN {ddl}')
     def drop_column(self, table, name): self.conn.execute(f'ALTER TABLE "{table}" DROP COLUMN "{name}"')
     def create_index(self, name, table, cols, unique=False): self.conn.execute(f'CREATE {"UNIQUE " if unique else ""}INDEX "{name}" ON "{table}" ({", ".join(chr(34)+c+chr(34) for c in cols)})')
     def drop_index(self, name, table_name=None): self.conn.execute(f'DROP INDEX "{name}"')
     def drop_table(self, name): self.conn.execute(f'DROP TABLE "{name}"')
+    def create_foreign_key(self, *args, **kwargs): pass
+    def drop_constraint(self, *args, **kwargs): pass
 
 
 op = _Op()
@@ -88,7 +96,7 @@ op = _Op()
 def install() -> None:
     """Make `import sqlalchemy as sa` and `from alembic import op` resolve to this shim."""
     sa = types.ModuleType("sqlalchemy")
-    for n in ("Integer", "Float", "DateTime", "Boolean", "String", "ForeignKey", "CheckConstraint", "UniqueConstraint", "Text", "Column", "func", "inspect"):
+    for n in ("Integer", "Float", "Date", "DateTime", "JSON", "Boolean", "String", "ForeignKey", "CheckConstraint", "UniqueConstraint", "Text", "Column", "func", "inspect", "false"):
         setattr(sa, n, globals()[n])
     alembic = types.ModuleType("alembic"); alembic.op = op
     sys.modules["sqlalchemy"], sys.modules["alembic"] = sa, alembic

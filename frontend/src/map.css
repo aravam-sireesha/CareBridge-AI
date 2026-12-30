@@ -92,3 +92,52 @@
 .cblm-error { display: grid; place-content: center; justify-items: center; gap: .6rem; padding: 1rem; border-radius: .9rem; background: #fef2f2; color: #b91c1c; text-align: center; }
 @keyframes cblm-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .cblm-skeleton { animation: none; } }
+
+/* Dark surfaces and primary controls use the shared midnight-navy / royal-blue theme. */
+.dark .cbmap { background: #111c31; }
+.dark .cbmap-marker--delivery .cbmap-pin,
+.dark .cbmap-marker--org .cbmap-pin,
+.dark .cbmap-marker--need .cbmap-pin,
+.dark .cbmap-marker--cluster .cbmap-pin { background: #2563eb; }
+.dark .cbm-swatch[style*="#115E59"],
+.dark .cbm-swatch[style*="#0F766E"],
+.dark .cbm-swatch[style*="rgb(17, 94, 89)"],
+.dark .cbm-swatch[style*="rgb(15, 118, 110)"] { background: #2563eb !important; }
+.dark .cbmap-ring { background: rgba(37,99,235,.12); border-color: rgba(96,165,250,.75); }
+.dark .cbmap-controls button { border-color: rgba(147,197,253,.24); background: #111c31; color: #f1f5f9; }
+.dark .cbmap-controls button:hover { background: #1a2b47; }
+.dark .cbmap-attrib { background: rgba(17,28,49,.92); color: #cbd5e1; }
+.dark .cbmap-note { background: rgba(11,17,32,.92); color: #dbeafe; }
+.dark .cbt-consent { background: rgba(37,99,235,.14); color: #bfdbfe; }
+.dark .cbt-error { background: rgba(248,113,113,.12); color: #fca5a5; }
+.dark .cbt-links a { border-color: #60a5fa; color: #93c5fd; }
+.dark .cbt-links a:first-child,
+.dark .cbt-btn { background: #2563eb; color: #fff; }
+.dark .cbt-links a:first-child:hover,
+.dark .cbt-btn:hover:not(:disabled) { background: #1d4ed8; }
+.dark .cbt-links a:focus-visible,
+.dark .cbt-btn:focus-visible { outline-color: #60a5fa; }
+.dark .cbt-btn--ghost { background: #111c31; color: #f1f5f9; border-color: #314363; }
+.dark .cbt-btn--ghost:hover:not(:disabled) { background: #1a2b47; }
+.dark .cbt-btn--danger { background: rgba(248,113,113,.12); color: #fca5a5; }
+.dark .cbt-check input { accent-color: #2563eb; }
+.dark .cbm-switch button[aria-pressed="true"] { background: #2563eb; color: #fff; }
+.dark .cbm-switch button:focus-visible { outline-color: #60a5fa; }
+.dark .cbmap3d { background: #0b1120; }
+.dark .cblm-seg { border-color: #314363; background: #111c31; }
+.dark .cblm-seg button { color: #cbd5e1; }
+.dark .cblm-seg button[aria-pressed="true"] { background: #2563eb; color: #fff; }
+.dark .cblm-btn { border-color: #314363; background: #111c31; color: #e2e8f0; }
+.dark .cblm-btn:hover { background: #1a2b47; }
+.dark .cblm-seg button:focus-visible,
+.dark .cblm-btn:focus-visible,
+.dark .cblm-search input:focus-visible { outline-color: #60a5fa; }
+.dark .cblm-search input { border-color: #314363; background: #0e192b; color: #f1f5f9; }
+.dark .cblm-search input::placeholder { color: #8293ae; }
+.dark .cblm-search ul { border-color: #314363; background: #111c31; }
+.dark .cblm-search li:hover,
+.dark .cblm-search li:focus { background: rgba(37,99,235,.18); }
+.dark .cblm-search li span { color: #9cadc6; }
+.dark .cblm-note { background: rgba(37,99,235,.14); color: #bfdbfe; }
+.dark .cblm-skeleton { color: #9cadc6; background: linear-gradient(90deg, #111c31, #1c2a42, #111c31); }
+.dark .cblm-error { background: rgba(248,113,113,.12); color: #fca5a5; }

@@ -1,67 +1,9 @@
-"""Tests for the dependency-free service modules: CSV safety, bulk need validation, verification decisions."""
-from datetime import date, datetime
+"""Tests for the dependency-free service modules: bulk need validation and verification decisions."""
+from datetime import datetime
 
 import pytest
 
-from app.services import bulk_needs, csvsafe, verification
-
-
-# --------------------------------------------------------------------------- csv_safe
-@pytest.mark.parametrize("payload", [
-    "=1+1", "+SUM(A1:A9)", "-2+3", "@SUM(1,1)", "\t=1+1", "\r=1+1", "\n=1+1",
-    "=HYPERLINK(\"http://evil\",\"x\")", "  =1+1", "\u00a0=1+1", "\u200b=1+1", "\ufeff=1+1",
-])
-def test_formula_payloads_are_neutralised(payload):
-    out = csvsafe.csv_safe(payload)
-    assert isinstance(out, str) and out.startswith("'"), payload
-    assert out[1:] == payload
-
-
-@pytest.mark.parametrize("text", ["Hope Home", "School supplies", "a=b", "x+y", "100% done", "naïve – café", "తిరుపతి", ""])
-def test_ordinary_text_is_unchanged(text):
-    assert csvsafe.csv_safe(text) == text
-
-
-def test_numbers_dates_and_none():
-    assert csvsafe.csv_safe(None) == ""
-    assert csvsafe.csv_safe(-5) == -5
-    assert csvsafe.csv_safe(-5.5) == -5.5
-    assert csvsafe.csv_safe(float("nan")) == ""
-    assert csvsafe.csv_safe(float("inf")) == ""
-    assert csvsafe.csv_safe(True) == "yes"
-    assert csvsafe.csv_safe(date(2026, 10, 17)) == "2026-10-17"
-    assert csvsafe.csv_safe(datetime(2026, 10, 17, 9, 30, 5, 999)) == "2026-10-17 09:30:05"
-    assert csvsafe.csv_safe(["a", "=b"]) == "a; =b"          # joined text is checked as a whole
-    assert csvsafe.csv_safe(["=a", "b"]).startswith("'")
-
-
-def test_report_has_metadata_and_escapes_everything():
-    import csv, io
-    text = csvsafe.build_report("Donations", datetime(2026, 10, 17, 8, 0, 0), {"status": "=evil()", "category": ""},
-                                ["id", "name"], [[1, "=cmd|' /C calc'!A0"], [2, "Fine"], [3, "+1+1"], [4, "@SUM(A1)"]])
-    assert text.startswith("\ufeff")
-    cells = list(csv.reader(io.StringIO(text.lstrip("\ufeff"), newline="")))
-    assert cells[0] == ["Report", "Donations"]
-    assert cells[1] == ["Generated (UTC)", "2026-10-17 08:00:00"]
-    assert cells[2] == ["Filters", "status==evil()"]          # empty filters are left out; the value cannot start a formula
-    assert ["id", "name"] in cells and ["2", "Fine"] in cells
-    assert ["1", "'=cmd|' /C calc'!A0"] in cells               # the payload is defused, not removed
-    assert ["Rows", "4"] in cells
-    # The real safety property: no cell in the whole file can start a formula.
-    for row in cells:
-        for cell in row:
-            assert not cell.lstrip(" \u00a0").startswith(("=", "+", "-", "@", "\t", "\r")), cell
-
-
-def test_a_formula_typed_into_a_filter_value_is_defused():
-    import csv, io
-    text = csvsafe.build_report("T", datetime(2026, 1, 1), {}, ["a"], [["=1+1"]], include_meta=True)
-    assert ["'=1+1"] in list(csv.reader(io.StringIO(text.lstrip("\ufeff"), newline="")))
-
-
-def test_report_without_metadata_is_plain():
-    text = csvsafe.build_report("T", datetime(2026, 1, 1), {}, ["a"], [[1]], include_meta=False)
-    assert text.lstrip("\ufeff") == "a\r\n1\r\n"
+from app.services import bulk_needs, verification
 
 
 # --------------------------------------------------------------------------- bulk upload
@@ -177,7 +119,7 @@ def test_dates_accept_iso_and_normalise_timezones():
 
 
 def test_text_that_looks_like_a_formula_is_stored_as_typed():
-    """Escaping is applied when reports are exported (csv_safe), not by altering what an organization typed."""
+    """Import validation preserves the organization's submitted text."""
     res = _validate(HEAD + "=1+1,Food,3,high,,,,,\n")
     assert res[0].status == "valid" and res[0].data["title"] == "=1+1"
 

@@ -1,11 +1,8 @@
 {
-  "image": "hero-full.jpg",
-  "webp": "hero-full.webp",
-  "small": "hero-800.jpg",
-  "small_webp": "hero-800.webp",
-  "width": 1672,
-  "height": 941,
-  "alt": "Close-up portrait of a young child looking quietly at the camera, softly lit against a dark background",
+  "image": "carebridge-children.png",
+  "width": 1152,
+  "height": 768,
+  "alt": "Children smiling together outdoors",
   "credit": "Photo supplied by the site owner",
   "license": ""
 }

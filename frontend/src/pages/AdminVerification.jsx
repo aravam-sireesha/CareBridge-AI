@@ -39,6 +39,7 @@ function ReviewModal({ id, onClose, onChanged }) {
           <dl className="divide-y divide-line rounded-xl border border-line px-4">
             <Row k="Registration no." v={d.registration_number} /><Row k="Authorized contact" v={d.contact} /><Row k="Address" v={d.address} />
             <Row k="Website" v={d.website} /><Row k="About" v={d.description} /><Row k="Needs posted" v={String(d.needs_count)} /><Row k="Reviewer note" v={d.note} />
+            <Row k="Legal name" v={d.legal_name} /><Row k="Authorized representative" v={d.authorized_representative_name} /><Row k="Representative contact" v={d.authorized_representative_contact} /><Row k="Payment onboarding" v={d.payment_onboarding_status} /><Row k="Payment activation" v={d.payment_enabled ? 'Enabled' : 'Disabled'} />
             <Row k="Documents" v={d.documents_supported ? null : 'Document upload is not available in this version, so none can be shown. Check registration details with the organization directly.'} />
           </dl>
           <div className="mt-4 flex flex-wrap gap-2">

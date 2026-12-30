@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import Layout from '../components/Layout.jsx'
 import { Button, EmptyState, ErrorState, Field, Modal, PageHeader, TableSkeleton, Tabs } from '../components/ui.jsx'
+import '../cb.css'
 import { IconDonations, IconPeople, IconPlus } from '../components/icons.jsx'
 
 export default function People() {
@@ -14,12 +15,20 @@ export default function People() {
   const [tab, setTab] = useState('donors')
   const donors = useAsync(() => api.listDonors(), [])
   const volunteers = useAsync(() => api.listVolunteers(), [])
+  const [q, setQ] = useState('')
+  const [place, setPlace] = useState('')
+  const [view, setView] = useState(null)
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [f, setF] = useState({ name: '', contact: '', location: '', preferences: '', skills: '', availability: '' })
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }))
   const current = tab === 'donors' ? donors : volunteers
-  const cols = tab === 'donors' ? [['name', 'Name'], ['preferences', 'Supports'], ['location', 'Location'], ['contact', 'Contact']] : [['name', 'Name'], ['skills', 'Skills'], ['availability', 'Availability'], ['location', 'Location'], ['contact', 'Contact']]
+  const places = [...new Set((current.data || []).map((r) => r.location).filter(Boolean))].sort()
+  const shown = (current.data || []).filter((r) => (!place || r.location === place) && [r.name, r.location, r.contact, r.preferences, r.skills].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
+  const role = tab === 'donors' ? 'Donor' : 'Volunteer'
+  const tone = tab === 'donors' ? '' : 'lav'
+  const initials = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+  const add = (t) => { setTab(t); setOpen(true) }
 
   const submit = async (e) => {
     e.preventDefault(); setSaving(true)
@@ -36,19 +45,34 @@ export default function People() {
   return (
     <Layout title="Donors & volunteers">
       <PageHeader icon={IconPeople} tone="rose" title="Donors & volunteers" subtitle="See who can be matched against open needs."
-        actions={canAdd && <Button variant="ghost" className="border-white/40 bg-white/95" onClick={() => setOpen(true)}><IconPlus className="h-4 w-4" /> Add {tab === 'donors' ? 'donor' : 'volunteer'}</Button>} />
-      <Tabs tabs={[{ key: 'donors', label: `Donors${donors.data ? ` (${donors.data.length})` : ''}`, icon: IconDonations }, { key: 'volunteers', label: `Volunteers${volunteers.data ? ` (${volunteers.data.length})` : ''}`, icon: IconPeople }]} value={tab} onChange={setTab} />
+        actions={canAdd && <div className="flex flex-wrap gap-2">{['donors', 'volunteers'].map((t) => <Button key={t} variant="ghost" className="bg-white/95" onClick={() => add(t)}><IconPlus className="h-4 w-4" /> Add {t.slice(0, -1)}</Button>)}</div>} />
+      <div className="cbg">{[['Total donors', donors, 'donors', ''], ['Total volunteers', volunteers, 'volunteers', 'lav']].map(([label, d, key, c]) => (
+        <button key={key} type="button" className="cbc text-left" onClick={() => { setTab(key); setPlace('') }} aria-pressed={tab === key}><span className={`cbb ${c}`}>{label}</span><p className="mt-2 text-3xl font-bold">{d.data ? d.data.length : '–'}</p></button>))}</div>
+      <div className="my-5 flex flex-wrap items-center gap-3">
+        <Tabs tabs={[{ key: 'donors', label: 'Donors', icon: IconDonations }, { key: 'volunteers', label: 'Volunteers', icon: IconPeople }]} value={tab} onChange={(t) => { setTab(t); setPlace('') }} />
+        <input className="field sm:max-w-xs" type="search" aria-label="Search people" placeholder="Search name, location, skill…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="field sm:max-w-[200px]" aria-label="Filter by location" value={place} onChange={(e) => setPlace(e.target.value)}><option value="">All locations</option>{places.map((l) => <option key={l}>{l}</option>)}</select>
+      </div>
 
-      {current.error ? <ErrorState message={current.error} onRetry={current.reload} /> : current.loading ? <TableSkeleton rows={4} cols={cols.length} /> : !current.data?.length ? (
-        <EmptyState icon={tab === 'donors' ? IconDonations : IconPeople} title={`No ${tab} yet`} text={canAdd ? 'Add one to include them in matching suggestions.' : undefined} />
+      {current.error ? <ErrorState message={current.error} onRetry={current.reload} /> : current.loading ? <TableSkeleton rows={4} cols={3} /> : !shown.length ? (
+        <EmptyState icon={IconPeople} title={current.data?.length ? 'No matches' : `No ${tab} yet`} text={current.data?.length ? 'Try another search or location.' : canAdd ? 'Add one to include them in matching suggestions.' : undefined} />
       ) : (
-        <div className="card overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[640px] text-sm">
-          <thead><tr className="border-b border-line bg-teal-50/60 text-left text-xs font-semibold text-ink-muted">{cols.map(([, l]) => <th key={l} className="px-4 py-3">{l}</th>)}</tr></thead>
-          <tbody>{current.data.map((r) => (
-            <tr key={r.id} className="border-b border-line transition last:border-0 hover:bg-teal-50/40">
-              {cols.map(([k], i) => <td key={k} className={`px-4 py-3.5 ${i === 0 ? 'font-semibold text-ink' : 'text-ink-muted'}`}>{r[k] || '–'}</td>)}
-            </tr>))}</tbody></table></div></div>
+        <ul className="cbg three">{shown.map((r) => (
+          <li key={`${tab}-${r.id}`} className="cbc">
+            <details className="cbm"><summary aria-label={`Actions for ${r.name}`}>⋯</summary><div>
+              <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; setView(r) }}>View profile</button>
+              {r.contact && <><a href={`tel:${r.contact}`}>Call</a><button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; navigator.clipboard.writeText(r.contact).then(() => toast.success('Number copied.'), () => toast.error('Could not copy the number.')) }}>Copy number</button></>}
+            </div></details>
+            <div className="flex gap-4 pr-6"><span className={`cbav ${tone}`} aria-hidden="true">{initials(r.name)}</span>
+              <div className="min-w-0 break-words text-sm"><h3 className="text-lg font-bold">{r.name}</h3><span className={`cbb ${tone}`}>{role}</span><p className="mt-2">📍 {r.location || 'Location not added'}</p><p>📞 {r.contact || 'No contact number'}</p></div></div>
+            <p className="my-4 line-clamp-2 min-h-[40px] text-sm">{r.preferences || r.skills || 'No details added yet.'}</p>
+            <button type="button" className="cbbtn" onClick={() => setView(r)}>View profile</button>
+          </li>))}</ul>
       )}
+
+      <Modal open={Boolean(view)} onClose={() => setView(null)} title={view?.name || ''} subtitle={role}>
+        <dl className="space-y-3 text-sm">{[['Location', 'location'], ['Contact', 'contact'], ['Supports', 'preferences'], ['Skills', 'skills'], ['Availability', 'availability']].filter(([, k]) => view?.[k]).map(([l, k]) => <div key={k}><dt className="text-ink-muted">{l}</dt><dd className="font-semibold text-ink">{view[k]}</dd></div>)}</dl>
+      </Modal>
 
       <Modal open={open} onClose={() => setOpen(false)} title={`Add a ${tab === 'donors' ? 'donor' : 'volunteer'}`} subtitle="Saved to PostgreSQL.">
         <form onSubmit={submit} className="space-y-4">

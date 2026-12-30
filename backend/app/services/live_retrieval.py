@@ -66,7 +66,14 @@ def build_records(db: Session, viewer: dict, now: datetime | None = None) -> lis
     for n in scope["needs"]:
         needs_by_org.setdefault(n.org_id, []).append(n)
     gifts: dict[int, list[Donation]] = {}
-    for g in db.query(Donation).all():
+    gift_query = db.query(Donation)
+    if viewer["role"] == "organization" and viewer.get("organization_id"):
+        gift_query = gift_query.join(Need, Need.id == Donation.need_id).filter(Need.org_id == viewer["organization_id"])
+    elif viewer["role"] == "donor" and viewer.get("donor_id"):
+        gift_query = gift_query.filter(Donation.donor_id == viewer["donor_id"])
+    elif viewer["role"] != "admin":
+        gift_query = gift_query.filter(False)
+    for g in gift_query.all():
         gifts.setdefault(g.donor_id, []).append(g)
 
     records = []
@@ -74,9 +81,11 @@ def build_records(db: Session, viewer: dict, now: datetime | None = None) -> lis
         ns = needs_by_org.get(o.id, [])
         open_ns = [n for n in ns if (n.status or "").lower() in donor_ml.OPEN_STATUSES]
         cats = ", ".join(sorted({n.category for n in open_ns if n.category})[:6]) or "none"
+        contact = o.contact if viewer["role"] in ("admin", "organization") else None
         records.append({"kind": "organization", "ref_id": o.id, "title": f"Organization: {o.name}",
                         "text": f"{o.name} is a {'verified' if o.verified else 'unverified'} organization with {len(open_ns)} open need(s) "
-                                f"({cats}) and {len(ns)} need(s) in total. Contact {o.contact or 'not given'}."})
+                                f"({cats}) and {len(ns)} need(s) in total."
+                                + (f" Contact {contact}." if contact else "")})
     for n in scope["needs"]:
         org = orgs.get(n.org_id)
         info = donor_ml.score_need(n, now)
@@ -90,7 +99,7 @@ def build_records(db: Session, viewer: dict, now: datetime | None = None) -> lis
         total = sum(float(g.amount or 0) for g in gs)
         records.append({"kind": "donor", "ref_id": d.id, "title": f"Donor: {donor_label(d, viewer)}",
                         "text": f"{donor_label(d, viewer)} supports {d.preferences or 'general giving'}. {len(gs)} gift(s) totalling {total:,.0f}"
-                                f"{', last on ' + last.strftime('%d %b %Y') if last else ''}. Location {d.location or 'not given'}."})
+                                f"{', last on ' + last.strftime('%d %b %Y') if last else ''}."})
     return records
 
 

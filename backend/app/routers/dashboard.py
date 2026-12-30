@@ -119,9 +119,36 @@ def summary(user: dict = Depends(get_current_user), db: Session = Depends(get_db
         db.query(func.count(models.KnowledgeBase.id)).filter(models.KnowledgeBase.embedding.isnot(None)).scalar() or 0
     )
 
+    # ---- verified Direct UPI summary (only verified transactions count toward totals) --
+    upi_summary = {
+        "verified_count": 0,
+        "verified_amount": 0.0,
+        "pending_count": 0,
+        "submitted_count": 0,
+        "rejected_count": 0,
+        "expired_count": 0,
+        "setting_status": None,
+    }
+    if role in ("admin", "organization", "donor"):
+        upi_q = db.query(models.DirectUpiDonation)
+        if role == "organization":
+            upi_q = upi_q.filter(models.DirectUpiDonation.organization_id == org_id)
+            upi_setting = db.query(models.OrganizationUpiSetting).filter_by(organization_id=org_id).first()
+            upi_summary["setting_status"] = upi_setting.status if upi_setting else "not_submitted"
+        elif role == "donor":
+            upi_q = upi_q.filter(models.DirectUpiDonation.user_id == user["id"])
+        upi_rows = upi_q.all()
+        upi_summary["verified_count"] = sum(r.status == "verified" for r in upi_rows)
+        upi_summary["verified_amount"] = round(sum(r.amount_paise for r in upi_rows if r.status == "verified") / 100, 2)
+        upi_summary["pending_count"] = sum(r.status == "pending" for r in upi_rows)
+        upi_summary["submitted_count"] = sum(r.status == "submitted_for_verification" for r in upi_rows)
+        upi_summary["rejected_count"] = sum(r.status == "rejected" for r in upi_rows)
+        upi_summary["expired_count"] = sum(r.status == "expired" for r in upi_rows)
+
     return {
         "role": role,
         "totals": totals,
+        "direct_upi": upi_summary,
         "pending_reviews": pending,
         "needs_by_urgency": dict(urgency),
         "needs_by_category": [{"category": k, "count": v} for k, v in category.most_common(6)],

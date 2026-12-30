@@ -84,3 +84,5 @@ sentry-sdk>=2.0,<3
 pywebpush>=2.0,<3
 # S3-compatible object storage: Amazon S3, Cloudflare R2, MinIO (only used when S3_BUCKET is set)
 boto3>=1.34,<2
+# Direct UPI QR generation (SVG output; does not require Pillow)
+qrcode>=8.0,<9

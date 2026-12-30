@@ -1,95 +1,142 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import Layout from '../components/Layout.jsx'
-import { Button, EmptyState, ErrorState, Field, Modal, PageHeader, Pill, TableSkeleton } from '../components/ui.jsx'
+import ChildForm from '../components/ChildForm.jsx'
+import { Button, EmptyState, ErrorState, Field, PageHeader, Pill, TableSkeleton } from '../components/ui.jsx'
 import { IconChildren, IconPlus, IconSearch } from '../components/icons.jsx'
+
+const SUPPORT_LABELS = {
+  food_nutrition: 'Food and Nutrition', education: 'Education', medical_assistance: 'Medical Assistance',
+  clothing: 'Clothing', books_stationery: 'Books and Stationery', laptop_digital_learning: 'Laptop and Digital Learning',
+  transportation: 'Transportation', career_guidance: 'Career Guidance', other_support: 'Other Support'
+}
+
+function fileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('The selected photo could not be read.'))
+    reader.onload = () => resolve(String(reader.result).split(',')[1])
+    reader.readAsDataURL(file)
+  })
+}
 
 export default function Children() {
   const { user } = useAuth()
   const toast = useToast()
-  const minimal = user.role === 'admin'   // administrators get the privacy-minimized list; full details open on demand
-  const { data, loading, error, reload } = useAsync(() => (minimal ? api.listChildrenSummary() : api.listChildren()), [])
-  const orgs = useAsync(() => (user.role === 'admin' ? api.listOrganizations() : Promise.resolve([])), [])
-  const [q, setQ] = useState('')
+  const minimal = user.role === 'admin'
+  const [filters, setFilters] = useState({ q: '', min_age: '', max_age: '', education_level: '', support_category: '' })
+  const previousFilters = useRef(filters)
+  const [draft, setDraft] = useState(filters)
   const [open, setOpen] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [form, setForm] = useState({ age: '', interests: '', skills: '', academic_performance: '', org_id: '' })
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const { data, loading, error, reload } = useAsync(
+    () => (minimal ? api.listChildrenSummary(filters) : api.listChildren(filters)),
+    []
+  )
+  const orgs = useAsync(() => api.listOrganizations(), [])
 
-  const rows = useMemo(() => {
-    const term = q.trim().toLowerCase()
-    const orgName = (c) => (orgs.data || []).find((o) => o.id === c.org_id)?.name || ''
-    return (data || []).filter((c) => !term || (minimal ? [c.id, c.age_group, orgName(c)] : [c.id, c.interests, c.skills, c.academic_performance]).join(' ').toLowerCase().includes(term))
-  }, [data, q, minimal, orgs.data])
+  useEffect(() => {
+    if (previousFilters.current === filters) return
+    previousFilters.current = filters
+    reload()
+  }, [filters, reload])
 
-  const submit = async (e) => {
-    e.preventDefault(); setSaving(true)
-    try {
-      const body = { age: Number(form.age), interests: form.interests || null, skills: form.skills || null, academic_performance: form.academic_performance || null }
-      if (user.role === 'admin') body.org_id = Number(form.org_id)
-      await api.createChild(body)
-      toast.success('Child profile saved to the database.')
-      setOpen(false); setForm({ age: '', interests: '', skills: '', academic_performance: '', org_id: '' })
-      reload({ silent: true })
-    } catch (err) { toast.error(err.message) } finally { setSaving(false) }
+  const applyFilters = (event) => {
+    event.preventDefault()
+    setFilters({ ...draft })
   }
+
+  const saveChild = async (body, photo) => {
+    const dataBase64 = photo ? await fileAsBase64(photo) : null
+    const saved = await api.createChild(body)
+    if (photo) {
+      try {
+        await api.uploadDocument({
+          owner_type: 'child',
+          owner_id: saved.id,
+          kind: 'profile_photo',
+          filename: photo.name,
+          content_type: photo.type,
+          data_base64: dataBase64
+        })
+      } catch (err) {
+        toast.error(`Profile saved, but the photo could not be uploaded: ${err.message}`)
+        reload({ silent: true })
+        return saved
+      }
+    }
+    toast.success(`Child profile #${saved.id} saved.`)
+    reload({ silent: true })
+    return saved
+  }
+
+  const orgName = (orgId) => orgs.data?.find((org) => org.id === orgId)?.name || `Organization ${orgId}`
 
   return (
     <Layout title="Children">
-      <PageHeader icon={IconChildren} title="Children" subtitle="Child records are visible only to administrators and the organization that owns them."
-        actions={<Button variant="ghost" className="border-white/40 bg-white/95" onClick={() => setOpen(true)}><IconPlus className="h-4 w-4" /> Add child</Button>} />
+      <PageHeader icon={IconChildren} title="Children" subtitle="Child profiles are restricted to administrators and the organization responsible for each child."
+        actions={<Button className="border-white/40 bg-white/95" onClick={() => setOpen(true)}><IconPlus className="h-4 w-4" /> Add child</Button>} />
 
-      {minimal && <p className="mb-4 rounded-xl bg-bg p-3 text-sm text-ink-muted">Sensitive details (interests, skills, school results) are hidden in this list. Open a full record only when you need it.</p>}
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="relative w-full max-w-xs"><IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" /><input className="field pl-10" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search interests, skills…" aria-label="Search children" /></div>
-        <span className="text-xs font-medium text-ink-muted">{rows.length} of {data?.length ?? 0}</span>
-      </div>
+      {minimal && <p className="mb-4 rounded-xl bg-bg p-3 text-sm text-ink-muted">This administrator list is privacy-minimized. Open a record only when you need its authorized details.</p>}
 
-      {error ? <ErrorState message={error} onRetry={reload} /> : loading ? <TableSkeleton rows={5} cols={5} /> : rows.length === 0 ? (
-        <EmptyState icon={IconChildren} title={data?.length ? 'No matches for your search' : 'No children registered yet'} text="Add a child profile to start career guidance and needs planning."
-          action={!data?.length && <Button onClick={() => setOpen(true)}><IconPlus className="h-4 w-4" /> Add the first child</Button>} />
+      <form className="mb-4 grid gap-3 rounded-xl border border-line bg-white p-3 sm:grid-cols-2 lg:grid-cols-6" onSubmit={applyFilters}>
+        <Field label="Search name" className="lg:col-span-2">
+          <div className="relative"><IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" /><input className="field pl-10" value={draft.q} onChange={(event) => setDraft((current) => ({ ...current, q: event.target.value }))} placeholder="Search child name" aria-label="Search children by name" /></div>
+        </Field>
+        <Field label="Minimum age"><input className="field" type="number" min="0" max="25" value={draft.min_age} onChange={(event) => setDraft((current) => ({ ...current, min_age: event.target.value }))} /></Field>
+        <Field label="Maximum age"><input className="field" type="number" min="0" max="25" value={draft.max_age} onChange={(event) => setDraft((current) => ({ ...current, max_age: event.target.value }))} /></Field>
+        <Field label="Education level"><input className="field" maxLength={100} value={draft.education_level} onChange={(event) => setDraft((current) => ({ ...current, education_level: event.target.value }))} placeholder="Any level" /></Field>
+        <Field label="Support category">
+          <select className="field" value={draft.support_category} onChange={(event) => setDraft((current) => ({ ...current, support_category: event.target.value }))}>
+            <option value="">All categories</option><option value="food_nutrition">Food and Nutrition</option><option value="education">Education</option><option value="medical_assistance">Medical Assistance</option><option value="clothing">Clothing</option><option value="books_stationery">Books and Stationery</option><option value="laptop_digital_learning">Laptop and Digital Learning</option><option value="transportation">Transportation</option><option value="career_guidance">Career Guidance</option><option value="other_support">Other Support</option>
+          </select>
+        </Field>
+        <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-6">
+          <Button type="submit">Apply filters</Button>
+          <Button type="button" variant="ghost" onClick={() => { const clean = { q: '', min_age: '', max_age: '', education_level: '', support_category: '' }; setDraft(clean); setFilters(clean) }}>Clear</Button>
+          <span className="ml-auto self-center text-xs text-ink-muted">{data?.length ?? 0} matching records</span>
+        </div>
+      </form>
+
+      {error ? <ErrorState message={error} onRetry={reload} /> : loading ? <TableSkeleton rows={5} cols={5} /> : !data?.length ? (
+        <EmptyState icon={IconChildren} title="No child profiles found" text={Object.values(filters).some(Boolean) ? 'Try adjusting the filters or register a new child.' : 'Add a child profile to start education and support planning.'}
+          action={!Object.values(filters).some(Boolean) && <Button onClick={() => setOpen(true)}><IconPlus className="h-4 w-4" /> Add the first child</Button>} />
       ) : (
         <div className="card overflow-hidden"><div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[760px] text-sm">
             <thead><tr className="border-b border-line bg-teal-50/60 text-left text-xs font-semibold text-ink-muted">
               {minimal
                 ? <><th className="px-4 py-3">Record</th><th className="px-4 py-3">Organization</th><th className="px-4 py-3">Age group</th><th className="px-4 py-3" /></>
-                : <><th className="px-4 py-3">ID</th><th className="px-4 py-3">Age</th><th className="px-4 py-3">Interests</th><th className="px-4 py-3">Skills</th><th className="px-4 py-3" /></>}</tr></thead>
-            <tbody>{rows.map((c) => (
-              <tr key={c.id} className="border-b border-line transition last:border-0 hover:bg-teal-50/40">
-                <td className="px-4 py-3.5 font-semibold text-ink-muted">#{c.id}</td>
+                : <><th className="px-4 py-3">Child</th><th className="px-4 py-3">Age</th><th className="px-4 py-3">Education</th><th className="px-4 py-3">Support</th><th className="px-4 py-3">Status</th><th className="px-4 py-3" /></>}
+            </tr></thead>
+            <tbody>{data.map((child) => (
+              <tr key={child.id} className="border-b border-line transition last:border-0 hover:bg-teal-50/40">
                 {minimal ? (
                   <>
-                    <td className="px-4 py-3.5 text-ink">{(orgs.data || []).find((o) => o.id === c.org_id)?.name || `Organization ${c.org_id}`}</td>
-                    <td className="px-4 py-3.5"><Pill tone="sky">{c.age_group} yrs</Pill></td>
-                    <td className="px-4 py-3.5 text-right"><Link to={`/children/${c.id}`} className="btn-soft px-3 py-1.5 text-xs">Open full record</Link></td>
+                    <td className="px-4 py-3.5 font-semibold text-ink-muted">#{child.id}</td>
+                    <td className="px-4 py-3.5 text-ink">{orgName(child.org_id)}</td>
+                    <td className="px-4 py-3.5"><Pill tone="sky">{child.age_group || '–'} yrs</Pill></td>
+                    <td className="px-4 py-3.5 text-right"><Link to={`/children/${child.id}`} className="btn-soft px-3 py-1.5 text-xs">Open record</Link></td>
                   </>
                 ) : (
                   <>
-                    <td className="px-4 py-3.5"><Pill tone="sky">{c.age ?? '–'} yrs</Pill></td>
-                    <td className="px-4 py-3.5 text-ink">{c.interests || '–'}</td>
-                    <td className="px-4 py-3.5 text-ink-muted">{c.skills || '–'}</td>
-                    <td className="px-4 py-3.5 text-right"><Link to={`/children/${c.id}`} className="btn-soft px-3 py-1.5 text-xs">View profile</Link></td>
+                    <td className="px-4 py-3.5"><Link to={`/children/${child.id}`} className="font-semibold text-teal-800 hover:underline">{child.preferred_name || child.full_name || `Child #${child.id}`}</Link><span className="ml-2 text-xs text-ink-muted">#{child.id}</span></td>
+                    <td className="px-4 py-3.5"><Pill tone="sky">{child.age ?? '–'} yrs</Pill></td>
+                    <td className="px-4 py-3.5 text-ink">{child.education_level || child.grade || '–'}</td>
+                    <td className="px-4 py-3.5 text-ink-muted">{(child.support_categories || []).slice(0, 2).map((category) => SUPPORT_LABELS[category] || category).join(', ') || '–'}</td>
+                    <td className="px-4 py-3.5"><Pill tone={child.status === 'active' ? 'green' : 'gray'}>{child.status || 'active'}</Pill></td>
+                    <td className="px-4 py-3.5 text-right"><Link to={`/children/${child.id}`} className="btn-soft px-3 py-1.5 text-xs">View profile</Link></td>
                   </>
                 )}
               </tr>))}</tbody>
-          </table></div></div>
+          </table>
+        </div></div>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Add a child" subtitle="Saved to the children table in PostgreSQL.">
-        <form onSubmit={submit} className="space-y-4">
-          {user.role === 'admin' && <Field label="Organization"><select className="field" required value={form.org_id} onChange={set('org_id')}><option value="">Select…</option>{(orgs.data || []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>}
-          <Field label="Age"><input className="field" type="number" min="0" max="25" required value={form.age} onChange={set('age')} /></Field>
-          <Field label="Interests"><input className="field" value={form.interests} onChange={set('interests')} placeholder="Drawing, cricket, robotics" /></Field>
-          <Field label="Skills"><input className="field" value={form.skills} onChange={set('skills')} placeholder="Singing, basic coding" /></Field>
-          <Field label="Academic performance"><input className="field" value={form.academic_performance} onChange={set('academic_performance')} placeholder="Strong in maths, needs reading support" /></Field>
-          <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" loading={saving}>Save child</Button></div>
-        </form>
-      </Modal>
+      <ChildForm open={open} onClose={() => setOpen(false)} user={user} organizations={orgs.data || []} onSave={saveChild} />
     </Layout>
   )
 }

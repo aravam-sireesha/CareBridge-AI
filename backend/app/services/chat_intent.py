@@ -18,7 +18,9 @@ _WHO = re.compile(r"^\s*(who\s+are\s+you|what\s+are\s+you|what\s+can\s+you\s+do|
 _PLATFORM = re.compile(
     r"\b(carebridge|care\s*bridge|donations?|donors?|volunteers?|organi[sz]ations?|orphan\w*|children'?s?\s+home|verification|verified|unverified|"
     r"needs|open\s+need|urgent\s+need|unfulfilled|unmet|shortages?|fraud\s+flags?|anomal\w+|review\s+queue|delivery|deliveries|delivered|"
-    r"need\s+alerts?|knowledge\s+base|matching\s+review|donor\s+suggestions?|our\s+needs|my\s+needs|ai\s+lab)\b", re.I)
+    r"need\s+alerts?|knowledge\s+base|matching\s+review|donor\s+suggestions?|our\s+needs|my\s+needs|ai\s+lab|"
+    r"career\s+guidance|career\s+recommendations?|learning\s+resources?|educational\s+resources?|resource\s+allocation|"
+    r"support\s+requests?|resource\s+requests?|submit\s+(?:a\s+)?(?:need|request)|allocation\s+status|payments?|upi|utr|rrn|qr\s*code)\b", re.I)
 
 
 def classify(question: str, previous_route: str | None = None) -> str:
@@ -75,7 +77,7 @@ def smalltalk_reply(question: str, role: str, llm_ready: bool) -> str:
 
 
 _VERIFICATION = re.compile(r"\b(verif\w*|awaiting\s+approval|pending\s+organi[sz]ations?)\b", re.I)
-_DONATIONS = re.compile(r"\b(donations?|deliver\w*|receipts?|pledges?)\b", re.I)
+_DONATIONS = re.compile(r"\b(donations?|deliver\w*|receipts?|pledges?|payments?|upi|utr|rrn|qr\s*code)\b", re.I)
 _ATTENTION = re.compile(r"\b(attention|unfulfilled|unmet|overdue|stale|remain(ed|ing)?\s+(open|unfulfilled)|waiting|neglected|stuck|longest)\b", re.I)
 
 

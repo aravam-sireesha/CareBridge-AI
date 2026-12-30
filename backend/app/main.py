@@ -15,7 +15,7 @@ from .routers import admin_map, admin_forecast, need_assist, admin_alerts, locat
 from .routers import events as live_events
 from .routers import maps as maps_router
 from .routers import documents as documents_router
-from .routers import payments as payments_router
+from .routers import payments_upi as payments_router
 from .routers import push as push_router
 from .routers.administration import active_admin
 from .jobs import joblog

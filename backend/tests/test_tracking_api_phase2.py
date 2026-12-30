@@ -161,7 +161,6 @@ def test_pausing_hides_the_position_and_refuses_fixes_until_resumed(env):
     assert client.get(f"/deliveries/{tid}/location", headers=h(ORG)).json()["has_position"] is True
     assert client.post(f"/deliveries/{tid}/tracking/pause", headers=h(VOL)).json() == {"sharing": True, "paused": True}
     assert client.get(f"/deliveries/{tid}/location", headers=h(ORG)).json()["has_position"] is False
-    _age(db)
     assert _put_fix(client, h, VOL, tid).status_code == 409
     assert client.post(f"/deliveries/{tid}/tracking/resume", headers=h(VOL)).json()["paused"] is False
     assert _put_fix(client, h, VOL, tid).status_code == 200

@@ -9,7 +9,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./tests/setup.js'],
-    include: ['tests/**/*.test.jsx'],
+    include: ['tests/**/*.test.js', 'tests/**/*.test.jsx'],
     testTimeout: 30000,
     hookTimeout: 30000,
     env: { VITE_API_URL: process.env.CAREBRIDGE_E2E_API || 'http://127.0.0.1:8000' }

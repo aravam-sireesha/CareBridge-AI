@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timedelta
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import models
@@ -60,16 +61,44 @@ def donation_facts(db: Session, user: dict) -> dict:
     rows = q.all()
     by_status = Counter((d.status or "unspecified").lower() for d in rows)
     waiting = sorted([d for d in rows if (d.status or "unspecified").lower() not in TERMINAL_DONATION_STATUSES], key=lambda d: d.timestamp or now)
-    lines = [f"Scope: {scope}. {len(rows)} donation record(s)." + (" By status: " + ", ".join(f"{k} {v}" for k, v in sorted(by_status.items())) + "." if rows else "")]
+    lines = [f"Scope: {scope}. {len(rows)} recorded in-kind or manual donation(s)." +
+             (" By status: " + ", ".join(f"{k} {v}" for k, v in sorted(by_status.items())) + "." if rows else "")]
     if not rows:
-        lines.append("0 donations were found in the data you can access.")
+        lines.append("0 in-kind or manual donations were found in the data you can access.")
     elif waiting:
         lines.append(f"{len(waiting)} not yet delivered or confirmed (any status other than delivered, confirmed, completed, cancelled, rejected or received), oldest first:")
         for d in waiting[:6]:
-            what = d.resource_description or (f"amount {d.amount}" if d.amount else (d.kind or "donation"))
+            what = f"{d.kind or 'donation'} donation" + (f", amount {d.amount:g}" if d.amount is not None else "")
             lines.append(f"- donation #{d.id}: {what}, status {d.status or 'unspecified'}, {_age_days(d.timestamp, now)} days since it was made")
     else:
-        lines.append("0 donations are waiting for delivery or confirmation.")
+        lines.append("0 recorded in-kind or manual donations are waiting for delivery or confirmation.")
+
+    upi_query = db.query(models.DirectUpiDonation)
+    if role == "organization":
+        upi_query = upi_query.filter(models.DirectUpiDonation.organization_id == user["organization_id"])
+    elif role == "donor":
+        upi_query = upi_query.filter(models.DirectUpiDonation.user_id == user["id"])
+    upi_count = upi_query.count()
+    upi_statuses = dict(
+        upi_query.with_entities(models.DirectUpiDonation.status, func.count(models.DirectUpiDonation.id))
+        .group_by(models.DirectUpiDonation.status).all()
+    )
+    verified_total_paise = sum(r.amount_paise for r in upi_query.filter(models.DirectUpiDonation.status == "verified").all())
+    recent_upi = upi_query.order_by(models.DirectUpiDonation.created_at.desc()).limit(6).all()
+    lines.append(
+        f"Direct UPI donation records in this scope: {upi_count} "
+        f"(verified total {verified_total_paise / 100:.2f} INR; statuses: "
+        + (", ".join(f"{status or 'unspecified'} {count}" for status, count in sorted(upi_statuses.items())) if upi_count else "none")
+        + ")."
+    )
+    if upi_count:
+        lines.append("Only administrator-verified (SUCCESS) Direct UPI donations are included in verified donation totals. Generating a QR code or submitting a UTR/RRN does not confirm payment.")
+        for item in recent_upi:
+            amount = item.amount_paise / 100
+            lines.append(
+                f"- Direct UPI donation #{item.id} ({item.receipt}): {amount:.2f} {item.currency}, "
+                f"status {item.status}, recorded {item.created_at.date().isoformat() if item.created_at else 'date unavailable'}"
+            )
     return {"title": "Donations", "available": True, "text": "\n".join(lines)}
 
 
@@ -80,6 +109,13 @@ def attention_facts(db: Session, user: dict) -> dict:
         if not user.get("organization_id"):
             return {"title": "Needs that need attention", "available": False, "text": "Your account is not linked to an organization, so I cannot list its needs."}
         q = q.filter(models.Need.org_id == user["organization_id"])
+    elif user["role"] == "donor":
+        q = q.join(models.Organization, models.Organization.id == models.Need.org_id).filter(
+            models.Organization.verified.is_(True)
+        )
+    elif user["role"] != "admin":
+        return {"title": "Needs that need attention", "available": False,
+                "text": "Live need status is not available to your role."}
     open_needs = [n for n in q.all() if (n.status or "").lower() in OPEN_STATUSES]
     rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     flagged = []
@@ -89,11 +125,12 @@ def attention_facts(db: Session, user: dict) -> dict:
         if (age is not None and age >= STALE_DAYS) or overdue:
             flagged.append((rank.get((n.urgency or "").lower(), 4), -(age or 0), n, age, overdue))
     flagged.sort(key=lambda t: (t[0], t[1]))
-    lines = [f"{len(open_needs)} open need(s) in total."]
+    lines = [f"{len(open_needs)} open need(s) in the data available to your role."]
     if flagged:
         lines.append(f"{len(flagged)} have been open for {STALE_DAYS}+ days or are past their required-by date, most urgent first:")
         for _, _, n, age, overdue in flagged[:8]:
-            lines.append(f"- need #{n.id} {n.title or n.category}: {n.quantity} x {n.category}, urgency {n.urgency}, open {age} days" + (", past its required-by date" if overdue else ""))
+            lines.append(f"- {n.category}: quantity {n.quantity}, urgency {n.urgency}, open {age} days" +
+                         (", past its required-by date" if overdue else ""))
     else:
         lines.append(f"0 open needs have waited {STALE_DAYS}+ days or passed their required-by date.")
     return {"title": "Needs that need attention", "available": True, "text": "\n".join(lines)}

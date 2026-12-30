@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client.js'
+import { useAuth } from '../context/AuthContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import Layout from '../components/Layout.jsx'
@@ -10,10 +11,12 @@ import ForecastPanel from '../components/ForecastPanel.jsx'
 import AdminKpis from '../components/AdminKpis.jsx'
 import { OverviewBody } from './AdminOverview.jsx'
 import { prettyAction } from './AdminAudit.jsx'
-import { Button, CardSkeleton, ErrorState, PageHeader, Section } from '../components/ui.jsx'
-import { IconShield, IconSpark } from '../components/icons.jsx'
+import { Button, CardSkeleton, ErrorState, Section } from '../components/ui.jsx'
+import { IconSpark } from '../components/icons.jsx'
 
 export default function AdminWorkflow() {
+  const { user } = useAuth()
+  const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'
   const toast = useToast()
   const wf = useAsync(() => api.adminWorkflow(), [])
   const queue = useAsync(() => api.adminReviewQueue(), [])
@@ -41,9 +44,16 @@ export default function AdminWorkflow() {
   const pending = queue.data?.items || []
 
   return (
-    <Layout title="Administration">
-      <PageHeader icon={IconShield} title="Administration" subtitle="CareBridge AI end-to-end workflow: data comes in, AI analyses it, you decide, support reaches children."
-        actions={<Button variant="ghost" loading={running} onClick={scan} className="!border-white/40 !bg-white/15 !text-white hover:!bg-white/25"><IconSpark className="h-4 w-4" /> Run all AI scans</Button>} />
+    <Layout title="Administration" dashboard>
+      <section className="dashboard-welcome mb-5 flex flex-wrap items-center justify-between gap-5 rounded-2xl px-6 py-6 sm:px-7 sm:py-7" aria-labelledby="admin-welcome-title">
+        <div className="min-w-0">
+          <span className="dashboard-workspace-badge"><IconSpark className="h-3.5 w-3.5" /> Administrator workspace</span>
+          <h1 id="admin-welcome-title" className="mt-2 font-editorial text-3xl font-bold tracking-tight text-ink sm:text-[2.25rem]">Administration</h1>
+          <span className="sr-only">{greeting}, {user?.name}</span>
+          <p className="mt-1 max-w-2xl text-sm text-ink-muted">Welcome, {user?.name}. CareBridge AI end-to-end workflow: data comes in, AI analyses it, you decide, support reaches children.</p>
+        </div>
+        <Button loading={running} onClick={scan} className="shrink-0"><IconSpark className="h-4 w-4" /> Run all AI scans</Button>
+      </section>
 
       {tfa.data && !tfa.data.enabled && (
         <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">

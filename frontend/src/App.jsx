@@ -17,7 +17,7 @@ import Deliveries from './pages/Deliveries.jsx'
 import NeedAlerts from './pages/NeedAlerts.jsx'
 import FraudFlags from './pages/FraudFlags.jsx'
 import MatchingReview from './pages/MatchingReview.jsx'
-//import CareerGuidance from './pages/CareerGuidance.jsx'
+import CareerGuidance from './pages/CareerGuidance.jsx'
 import Assistant from './pages/Assistant.jsx'
 import KnowledgeCenter from './pages/KnowledgeCenter.jsx'
 import AgentWorkspace from './pages/AgentWorkspace.jsx'
@@ -38,6 +38,7 @@ import AdminOverview from './pages/AdminOverview.jsx'
 import AdminNeeds from './pages/AdminNeeds.jsx'
 import AdminSuggestions from './pages/AdminSuggestions.jsx'
 import AdminOrganizations from './pages/AdminOrganizations.jsx'
+import AdminUpiDonations from './pages/AdminUpiDonations.jsx'
 import AdminDonors from './pages/AdminDonors.jsx'
 import AdminTeam from './pages/AdminTeam.jsx'
 import AdminHub from './pages/AdminHub.jsx'
@@ -70,7 +71,8 @@ export default function App() {
       <Route path="/admin/audit-logs" element={<Navigate to="/admin/audit" replace />} />
       <Route path="/admin/settings" element={<Navigate to="/settings" replace />} />
       <Route path="/admin/children" element={<Navigate to="/children" replace />} />
-      <Route path="/admin/donations" element={<Navigate to="/donations" replace />} />
+      <Route path="/admin/donations" element={<Navigate to="/admin/upi-donations" replace />} />
+      <Route path="/admin/upi-donations" element={adminGuard(<AdminUpiDonations />)} />
       <Route path="/admin/reports" element={<Navigate to="/reports" replace />} />
       <Route path="/admin/fraud" element={<Navigate to="/ai/fraud" replace />} />
       <Route path="/admin" element={adminGuard(<AdminWorkflow />)} />
@@ -107,7 +109,7 @@ export default function App() {
       <Route path="/ai/needs-alerts" element={guard(<NeedAlerts />, ['admin', 'organization'])} />
       <Route path="/ai/fraud" element={guard(<FraudFlags />, ['admin'])} />
       <Route path="/ai/matching" element={guard(<MatchingReview />, ['admin', 'organization'])} />
-      {/* <Route path="/ai/career" element={guard(<CareerGuidance />, ['admin', 'organization'])} /> */}
+      <Route path="/career-guidance" element={guard(<CareerGuidance />, ['organization'])} />
       <Route path="/assistant" element={guard(<Assistant />)} />
       <Route path="/assistant/knowledge" element={guard(<KnowledgeCenter />)} />
       <Route path="/assistant/classic" element={<Navigate to="/assistant/knowledge" replace />} />

@@ -13,7 +13,9 @@ import { IconAssistant, IconBook, IconDatabase, IconPlus, IconRefresh, IconAlert
 export default function KnowledgeCenter() {
   const { user } = useAuth()
   const toast = useToast()
+  const manageKnowledge = user.role === 'admin' || user.role === 'organization'
   const status = useAsync(() => api.assistantStatus().catch(() => null), [])
+  const entries = useAsync(() => (manageKnowledge ? api.listKnowledge() : Promise.resolve([])), [manageKnowledge, user.organization_id])
   const hasInsights = user.role !== 'volunteer'
   const insights = useAsync(() => (hasInsights ? api.assistantInsights() : Promise.resolve(null)), [hasInsights])
   const [showLive, setShowLive] = useState(true)
@@ -26,6 +28,10 @@ export default function KnowledgeCenter() {
   }, [hasInsights])
   const [reindexing, setReindexing] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  const [editingEntry, setEditingEntry] = useState(null)
+  const openNewEntry = () => { setEditingEntry(null); setAddOpen(true) }
+  const canEditEntry = (entry) => manageKnowledge && !entry.source?.startsWith('upload:') &&
+    (user.role === 'admin' || entry.organization_id === user.organization_id)
 
   const reindex = async () => {
     setReindexing(true)
@@ -55,20 +61,42 @@ export default function KnowledgeCenter() {
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Link to="/assistant" className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 font-bold text-teal-700 transition hover:bg-teal-50"><IconAssistant className="h-3.5 w-3.5" />Open AI assistant</Link>
-            {s && <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 font-semibold backdrop-blur"><IconDatabase className="h-3.5 w-3.5" />{s.embedded_entries}/{s.knowledge_entries} entries searchable</span>}
+            {s && <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 font-semibold backdrop-blur"><IconDatabase className="h-3.5 w-3.5" />{s.current_embeddings ?? s.embedded_entries}/{s.knowledge_entries} current vectors · {s.embedding_provider}</span>}
             {(user.role === 'admin' || user.role === 'organization') && <button onClick={() => setAddOpen(true)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 font-bold text-teal-700 transition hover:bg-teal-50"><IconPlus className="h-3.5 w-3.5" />Add knowledge</button>}
             {user.role === 'admin' && s && <button onClick={loadGuide} disabled={seeding} className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 font-bold backdrop-blur transition hover:bg-white/25 disabled:opacity-60"><IconBook className="h-3.5 w-3.5" />{seeding ? 'Loading…' : s.guide_entries_loaded < s.guide_entries_available ? `Load CareBridge guide (${s.guide_entries_available} entries)` : 'Refresh CareBridge guide'}</button>}
-            {user.role === 'admin' && s && s.needs_indexing > 0 && <button onClick={reindex} disabled={reindexing} className="inline-flex items-center gap-1.5 rounded-full bg-amber-300 px-3 py-1.5 font-bold text-amber-900 transition hover:bg-amber-200 disabled:opacity-60">{reindexing ? <Spinner className="h-3.5 w-3.5" /> : <IconRefresh className="h-3.5 w-3.5" />}Index {s.needs_indexing} new</button>}
+            {user.role === 'admin' && s && s.needs_indexing > 0 && <button onClick={reindex} disabled={reindexing} className="inline-flex items-center gap-1.5 rounded-full bg-amber-300 px-3 py-1.5 font-bold text-amber-900 transition hover:bg-amber-200 disabled:opacity-60">{reindexing ? <Spinner className="h-3.5 w-3.5" /> : <IconRefresh className="h-3.5 w-3.5" />}Index {s.needs_indexing}</button>}
           </div>
         </div>
       </div>
+
+      {manageKnowledge && (
+        <section className="card mb-5 p-4" aria-labelledby="knowledge-entries-heading">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 id="knowledge-entries-heading" className="font-display text-lg font-semibold text-ink">Knowledge entries</h2>
+              <p className="mt-1 text-xs text-ink-muted">Platform guidance and organization-scoped entries available to your account.</p></div>
+            <button onClick={openNewEntry} className="rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-100">Add entry</button>
+          </div>
+          {entries.loading && !entries.data ? <p className="mt-4 text-sm text-ink-muted">Loading knowledge entries…</p>
+            : entries.error ? <p role="alert" className="mt-4 text-sm text-red-600">{entries.error}</p>
+              : <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {(entries.data || []).map((entry) => <article key={entry.id} className="rounded-xl border border-line bg-white p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0"><h3 className="font-semibold text-ink">{entry.title || 'Untitled entry'}</h3>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">{entry.source || 'No source'} · {entry.organization_id == null ? 'Platform-wide' : 'Organization-only'}</p></div>
+                    {canEditEntry(entry) && <button className="shrink-0 rounded-full bg-bg px-3 py-1.5 text-xs font-bold text-ink-muted hover:text-teal-700" onClick={() => { setEditingEntry(entry); setAddOpen(true) }}>Edit</button>}
+                  </div>
+                  <details className="mt-2 text-sm text-ink-muted"><summary className="cursor-pointer text-xs font-semibold text-teal-700">View content</summary><p className="mt-2 whitespace-pre-wrap">{entry.content}</p></details>
+                </article>)}
+              </div>}
+        </section>
+      )}
 
       {user.role === 'admin' && gaps.data?.length > 0 && (
         <div className="card mb-5 border-amber-200 p-4">
           <p className="flex items-center gap-2 font-display text-base font-semibold text-ink"><IconAlert className="h-4 w-4 text-amber-600" />Questions the assistant could not answer ({gaps.data.length})</p>
           <p className="mt-1 text-xs text-ink-muted">Each one is a gap in the knowledge base. Add an entry that answers it and the assistant will improve.</p>
           <ul className="mt-3 space-y-1.5">{gaps.data.slice(0, 5).map((g) => <li key={g.question} className="flex items-center justify-between gap-3 rounded-lg bg-bg px-3 py-2 text-sm"><span className="min-w-0 truncate text-ink">{g.question}</span><span className="shrink-0 text-xs text-ink-muted">asked {g.times}×</span></li>)}</ul>
-          <button onClick={() => setAddOpen(true)} className="mt-3 rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-100">Add a knowledge entry</button>
+          <button onClick={openNewEntry} className="mt-3 rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-100">Add a knowledge entry</button>
         </div>
       )}
 
@@ -92,7 +120,8 @@ export default function KnowledgeCenter() {
         </div>
       )}
 
-      <KnowledgeModal open={addOpen} onClose={() => setAddOpen(false)} onSaved={() => status.reload({ silent: true })} />
+      <KnowledgeModal open={addOpen} entry={editingEntry} onClose={() => { setAddOpen(false); setEditingEntry(null) }}
+        onSaved={() => { status.reload({ silent: true }); entries.reload({ silent: true }) }} />
       <p className="mt-3 flex items-center gap-2 text-xs text-ink-muted"><Pill tone="gray">{s?.mode === 'grounded_generation' ? 'LLM-grounded mode' : 'Retrieval + live analysis'}</Pill>Suggestions only. Review the cited passages and use your own judgment.</p>
     </Layout>
   )

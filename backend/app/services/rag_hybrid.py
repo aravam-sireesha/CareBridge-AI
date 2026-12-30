@@ -202,7 +202,8 @@ def _label(conf: float) -> str:
 
 
 def search(entries: list[KnowledgeBase], query: str, query_vector: list[float] | None = None, top_k: int = 3,
-           extra_rankers: list[tuple[float, dict[int, float]]] | None = None, cross_encoder=None, ce_weight: float = 0.5) -> list[dict]:
+           extra_rankers: list[tuple[float, dict[int, float]]] | None = None, cross_encoder=None, ce_weight: float = 0.5,
+           embedding_model: str | None = None) -> list[dict]:
     """Rank `entries` for `query`. Returns the best passage of the best `top_k` entries, each with a calibrated confidence."""
     q_toks = tokens(query)
     if not entries or not q_toks:
@@ -223,7 +224,12 @@ def search(entries: list[KnowledgeBase], query: str, query_vector: list[float] |
         char = [float(x) for x in (mat[:-1] @ mat[-1].T).toarray().ravel()]
     except ValueError:
         char = [0.0] * len(passages)
-    dense = [max(0.0, _cos(query_vector, p.entry.embedding)) if query_vector and p.entry.embedding else 0.0 for p in passages]
+    dense = [
+        max(0.0, _cos(query_vector, p.entry.embedding))
+        if query_vector and p.entry.embedding and (embedding_model is None or p.entry.embedding_model == embedding_model)
+        else 0.0
+        for p in passages
+    ]
     has_dense = any(d > 0 for d in dense)
 
     lists = [(1.0, _rank(bm25)), (0.7, _rank(char))] + ([(1.0, _rank(dense))] if has_dense else [])
@@ -284,7 +290,7 @@ def search(entries: list[KnowledgeBase], query: str, query_vector: list[float] |
 
 
 def retrieve(db: Session, query: str, top_k: int = 3, organization_id: int | None = None, global_only: bool = False,
-             embed=None) -> list[dict]:
+             embed=None, embedding_model: str | None = None) -> list[dict]:
     if top_k <= 0:
         return []
     q = db.query(KnowledgeBase)
@@ -298,4 +304,4 @@ def retrieve(db: Session, query: str, top_k: int = 3, organization_id: int | Non
             vector = embed(query)
         except Exception:  # embedding model unavailable: the lexical rankers still work
             vector = None
-    return search(q.all(), query, vector, top_k)
+    return search(q.all(), query, vector, top_k, embedding_model=embedding_model)

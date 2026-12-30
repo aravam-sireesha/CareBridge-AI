@@ -41,7 +41,8 @@ CAREBRIDGE_E2E_API=http://127.0.0.1:8000 E2E_ADMIN_EMAIL=you@admin E2E_ADMIN_PAS
 ```
 Windows PowerShell: `$env:CAREBRIDGE_E2E_API="http://127.0.0.1:8000"; npm test`.
 `tests/e2e.test.jsx` registers accounts, logs in, adds rows, runs the fraud scan, the RAG assistant and the system page.
-`tests/ai-modules.test.jsx` drives career guidance, matching, need alerts and a donor donation (needs `scripts/seed_demo.py`).
+`tests/ai-modules.test.jsx` verifies administrator role separation, matching, need alerts and a donor donation (needs `scripts/seed_demo.py`).
+`tests/career-guidance.test.jsx` covers the organization-only Career Guidance interface and its API wiring.
 
 ## Design
 

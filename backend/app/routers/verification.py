@@ -29,6 +29,11 @@ def _item(org: models.Organization, needs_count: int = 0) -> dict:
         "status": verification.current_status(org.verification_status, org.verified), "verified": bool(org.verified),
         "note": org.verification_note, "submitted_at": org.verification_submitted_at or org.created_at,
         "verified_at": org.verified_at, "created_at": org.created_at, "needs_count": needs_count,
+        "legal_name": org.legal_name, "authorized_representative_name": org.authorized_representative_name,
+        "authorized_representative_contact": org.authorized_representative_contact,
+        "payment_onboarding_status": org.payment_onboarding_status,
+        "payment_enabled": bool(org.payment_enabled),
+        "payment_disabled_reason": org.payment_disabled_reason,
         "documents": [], "documents_supported": False,     # no document storage exists yet; the UI says so instead of faking one
     }
 
@@ -99,6 +104,9 @@ def decide(org_id: int, body: DecisionIn, admin: dict = Depends(active_admin), d
     except verification.DecisionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     org.verification_status, org.verified, org.verification_note = outcome.new_status, outcome.verified, outcome.note
+    if not outcome.verified:
+        org.payment_enabled = False
+        org.payment_disabled_reason = "Organization verification is not approved."
     if outcome.verified:
         org.verified_at = _now()
     elif before == "verified":

@@ -121,7 +121,16 @@ def _tracking_flags(db: Session, task, rel: set) -> dict:
     row = db.query(models.DeliveryLocation).filter(models.DeliveryLocation.task_id == task.id).first()
     sharing = bool(row and row.stopped_at is None)
     can_share = "assigned_volunteer" in rel and task.status in tracking.HOLDING_STATUSES
-    flags = {"can_share": can_share, "sharing": sharing and can_share, "can_watch": tracking.can_view(task.status, rel)}
+    can_watch = (
+        "assigned_volunteer" not in rel
+        and tracking.can_view(task.status, rel)
+    )
+
+    flags = {
+        "can_share": can_share,
+        "sharing": sharing and can_share,
+        "can_watch": can_watch,
+    }
     if flags["sharing"]:
         sess = _open_session(db, task)
         flags["paused"] = bool(sess and sess.status == "paused")

@@ -6,8 +6,8 @@ import { useAsync } from '../hooks/useAsync.js'
 import Layout from '../components/Layout.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { Button, ConfirmDialog, ErrorState, Field, PageHeader, Section } from '../components/ui.jsx'
-import { IconDownload, IconUpload } from '../components/icons.jsx'
-import { saveTextFile, toCsv } from '../utils/csv.js'
+import { IconPdf, IconUpload } from '../components/icons.jsx'
+import { generatePdfReport } from '../utils/pdf.js'
 
 const MAX_BYTES = 1_000_000
 const Count = ({ n, label, tone }) => <div className="card px-4 py-3"><p className={`font-display text-2xl font-bold ${tone}`}>{n}</p><p className="text-xs text-ink-muted">{label}</p></div>
@@ -54,7 +54,16 @@ export default function BulkUpload() {
   }
   const errorReport = (data) => {
     const rows = data.rows.filter((r) => r.status === 'rejected' || r.status === 'skipped').map((r) => [r.row, r.line, r.status, r.reason || (r.errors || []).join(' ')])
-    saveTextFile('carebridge-upload-issues.csv', toCsv(['Row', 'File line', 'Outcome', 'Reason'], rows))
+    try {
+      generatePdfReport({
+        title: 'Bulk upload issue report',
+        subtitle: 'Validation issues from the selected needs upload',
+        headers: ['Row', 'File line', 'Outcome', 'Reason'],
+        rows,
+        filename: 'carebridge-upload-issues'
+      })
+      toast.success('PDF issue report downloaded.')
+    } catch (e) { toast.error(e.message) }
   }
   const shown = result || preview
   const issues = shown ? shown.rows.filter((r) => r.status === 'rejected' || r.status === 'skipped').length : 0
@@ -113,7 +122,7 @@ export default function BulkUpload() {
           {shown.rows.length > 200 && <p className="mt-2 text-xs text-ink-muted">Showing the first 200 rows. The issue report below includes every problem row.</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             {!result && <Button disabled={!shown.counts.ready || (strict && shown.counts.rejected > 0)} onClick={() => setConfirm(true)}>Import {shown.counts.ready} need(s)</Button>}
-            {issues > 0 && <Button variant="ghost" onClick={() => errorReport(shown)}><IconDownload className="h-4 w-4" /> Download issue report</Button>}
+            {issues > 0 && <Button variant="ghost" onClick={() => errorReport(shown)}><IconPdf className="h-4 w-4" /> Download PDF issue report</Button>}
           </div>
         </div>
       )}

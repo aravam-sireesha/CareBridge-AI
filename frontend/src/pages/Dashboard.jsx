@@ -8,10 +8,10 @@ import StatusBadge from '../components/StatusBadge.jsx'
 import { AreaChart, Donut, HBars } from '../components/Charts.jsx'
 import AdminAlerts from '../components/AdminAlerts.jsx'
 import NearbyNeeds from '../components/NearbyNeeds.jsx'
-import RoleActions from '../components/RoleActions.jsx'
 import { CAREER_ENABLED } from '../lib/features.js'
-import { PageHeader, StatCard, Section, Skeleton, ErrorState, EmptyState, formatMoney, formatDate } from '../components/ui.jsx'
-import { IconChildren, IconNeeds, IconDonations, IconPeople, IconAlert, IconShield, IconHand, IconAssistant, IconChart, IconBuilding, IconArrowRight, IconBriefcase } from '../components/icons.jsx'
+import { Section, Skeleton, ErrorState, EmptyState, formatMoney, formatDate } from '../components/ui.jsx'
+import { DASHBOARD_ACTIONS } from '../lib/dashboardActions.js'
+import { IconChildren, IconNeeds, IconDonations, IconPeople, IconAlert, IconShield, IconHand, IconAssistant, IconChart, IconBuilding, IconArrowRight, IconBriefcase, IconChevronRight } from '../components/icons.jsx'
 
 const URGENCY_COLORS = { critical: '#B13F35', high: '#DC567D', medium: '#D98B1C', low: '#2F9E63', unspecified: '#9BB3B0' }
 
@@ -33,7 +33,6 @@ export default function Dashboard() {
   const t = data?.totals
   const pending = data?.pending_reviews
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'
-
   const subtitle = {
     admin: 'Platform-wide overview and the AI suggestions waiting for your decision.',
     organization: 'Your children, needs, donations and the AI suggestions for your organization.',
@@ -44,8 +43,10 @@ export default function Dashboard() {
   const stats = []
   if (data) {
     if (role === 'admin' || role === 'organization') stats.push({ label: 'Children', value: t.children, icon: IconChildren, tone: 'teal', hint: 'Registered profiles' })
-    stats.push({ label: 'Open needs', value: t.open_needs, icon: IconNeeds, tone: 'sky', hint: `${t.total_needs} needs in total` })
+    stats.push({ label: 'Open needs', value: t.open_needs, icon: IconNeeds, tone: 'sky', hint: `${t.total_needs} verified needs` })
+    if (role === 'donor') stats.push({ label: 'All verified needs', value: t.total_needs, icon: IconChildren, tone: 'teal', hint: 'Available to support' })
     if (role !== 'volunteer') stats.push({ label: role === 'donor' ? 'My donations' : 'Donations', value: t.donations, icon: IconDonations, tone: 'rose', hint: formatMoney(t.donation_amount) + ' given' })
+    if (role === 'donor') stats.push({ label: 'Total given', value: formatMoney(t.donation_amount), icon: IconDonations, tone: 'amber', hint: 'Recorded donation value' })
     if (role === 'admin' || role === 'organization') stats.push({ label: 'Donors & volunteers', value: (t.donors ?? 0) + (t.volunteers ?? 0), icon: IconPeople, tone: 'violet', hint: `${t.donors} donors · ${t.volunteers} volunteers` })
     if (role === 'admin') stats.push({ label: 'Organizations', value: t.organizations, icon: IconBuilding, tone: 'amber', hint: `${t.verified_organizations} verified` })
   }
@@ -53,24 +54,95 @@ export default function Dashboard() {
   const urgencySegments = Object.entries(data?.needs_by_urgency || {}).map(([label, value]) => ({ label, value, color: URGENCY_COLORS[label] || '#9BB3B0' }))
   const monthly = (data?.donations_by_month || []).map((m) => ({ label: m.month.slice(5) + '/' + m.month.slice(2, 4), value: m.amount }))
   const hasDonations = monthly.some((m) => m.value > 0)
+  const primaryAction = DASHBOARD_ACTIONS[role]?.find((action) => action.primary)
 
   return (
-    <Layout title="Dashboard">
-      <PageHeader icon={IconChart} title={`${greeting}, ${user.name}`} subtitle={subtitle}
-        actions={<Link to="/assistant" className="btn-ghost"><IconAssistant className="h-4 w-4" /> Ask the AI assistant</Link>} />
+    <Layout title="Dashboard" dashboard>
+      <section className="dashboard-welcome mb-5 flex flex-wrap items-center justify-between gap-5 rounded-2xl px-6 py-6 sm:px-7 sm:py-7" aria-labelledby="dashboard-welcome-title">
+        <div className="min-w-0">
+          <span className="dashboard-workspace-badge"><IconChart className="h-3.5 w-3.5" /> {role === 'admin' ? 'Administrator workspace' : `${role} workspace`}</span>
+          <h1 id="dashboard-welcome-title" className="mt-2 font-editorial text-3xl font-bold tracking-tight text-ink sm:text-[2.25rem]">{user.name}</h1>
+          <span className="sr-only">{greeting}, {user.name}</span>
+          <p className="mt-1 max-w-2xl text-sm text-ink-muted">{subtitle}</p>
+        </div>
+        {primaryAction
+          ? <Link to={primaryAction.to} className="btn-primary shrink-0"><IconArrowRight className="h-4 w-4" /> {primaryAction.title}</Link>
+          : <Link to="/assistant" className="btn-primary shrink-0"><IconAssistant className="h-4 w-4" /> Ask the AI assistant</Link>}
+      </section>
+
+      {role === 'donor' && <Link to="/donations" className="dashboard-finance mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-4 py-4 sm:px-5">
+        <span className="flex items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700"><IconDonations className="h-5 w-5" /></span>
+          <span>
+            <span className="block font-display text-base font-semibold text-ink">Direct UPI &amp; Financial history</span>
+            <span className="block text-xs text-ink-muted">
+              {data?.direct_upi ? `${data.direct_upi.verified_count} verified UPI donation(s) (${formatMoney(data.direct_upi.verified_amount)}) · ${data.direct_upi.pending_count + data.direct_upi.submitted_count} pending.` : 'Review your recorded donations and Direct UPI payment history.'}
+            </span>
+          </span>
+        </span>
+        <span className="dashboard-finance-button">Open donations <IconArrowRight className="h-4 w-4" /></span>
+      </Link>}
+
+      {role === 'organization' && data?.direct_upi && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50/50 px-4 py-3.5 sm:px-5">
+          <div className="text-sm">
+            <span className="font-semibold text-ink">Direct UPI Donations:</span>{' '}
+            <span className="text-teal-800 font-semibold">{formatMoney(data.direct_upi.verified_amount)}</span> verified ({data.direct_upi.verified_count})
+            {data.direct_upi.submitted_count > 0 && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{data.direct_upi.submitted_count} awaiting verification</span>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/settings?tab=payments" className="btn-soft px-3 py-1.5 text-xs">UPI Payment Settings</Link>
+            <Link to="/donations" className="btn-primary px-3 py-1.5 text-xs">View UPI donations</Link>
+          </div>
+        </div>
+      )}
 
       {error ? <ErrorState message={error} onRetry={reload} /> : (
         <>
-          <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${role === 'admin' ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
-            {loading ? Array.from({ length: 4 }).map((_, i) => <div key={i} className="card p-4"><Skeleton className="mb-3 h-3 w-1/3" /><Skeleton className="h-7 w-1/2" /></div>)
-              : stats.map((s) => <StatCard key={s.label} {...s} />)}
+          <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${role === 'admin' ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
+            {loading ? Array.from({ length: role === 'admin' ? 5 : 4 }).map((_, i) => <div key={i} className="dashboard-stat card p-4"><Skeleton className="mb-3 h-3 w-1/2" /><Skeleton className="h-7 w-1/3" /><Skeleton className="mt-2 h-3 w-2/3" /></div>)
+              : stats.map(({ label, value, icon: Icon, hint }) => (
+                <article key={label} className="dashboard-stat card flex min-h-[112px] items-center gap-3 p-4">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700"><Icon className="h-5 w-5" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[10px] font-semibold uppercase tracking-[.08em] text-ink-muted">{label}</span>
+                    <span className="mt-0.5 block truncate font-display text-2xl font-bold leading-tight text-ink">{value ?? '–'}</span>
+                    <span className="mt-1 block text-[11px] leading-snug text-ink-muted">{hint}</span>
+                  </span>
+                  <IconChevronRight className="h-4 w-4 shrink-0 text-ink-muted/70" />
+                </article>
+              ))}
           </div>
-
-          <RoleActions role={role} />
 
           {role === 'admin' && <div className="mt-6"><AdminAlerts /></div>}
 
-          {(role === 'donor' || role === 'volunteer') && <Section title="Needs near you" className="mt-6"><NearbyNeeds /></Section>}
+          {(role === 'donor' || role === 'volunteer') && (
+            <div className="mt-6 grid gap-4 lg:grid-cols-2">
+              <Section title="Needs near you" className="mb-0">
+                <p className="mb-3 text-xs text-ink-muted">Verified opportunities in your selected area.</p>
+                <NearbyNeeds />
+              </Section>
+              <section className="dashboard-panel card p-4">
+                <div className="mb-3 flex items-start justify-between gap-3 border-b border-line pb-3">
+                  <div><h2 className="font-display text-base font-semibold text-ink">{role === 'donor' ? 'Recent donations' : 'Recently added needs'}</h2><p className="mt-0.5 text-xs text-ink-muted">{role === 'donor' ? 'Gifts recorded under your donor account.' : 'Latest opportunities from verified organizations.'}</p></div>
+                  <Link to={role === 'donor' ? '/donations' : '/needs'} className="shrink-0 text-sm font-medium text-teal-700 hover:underline">View all</Link>
+                </div>
+                {loading ? <div className="space-y-3 py-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
+                  : role === 'donor' ? (data.recent_donations.length ? <ul className="divide-y divide-line">
+                    {data.recent_donations.map((donation) => <li key={donation.id} className="flex items-center justify-between gap-3 py-3">
+                      <span className="min-w-0"><span className="block truncate text-sm font-semibold text-ink">{donation.resource_description || 'Recorded donation'}</span><span className="text-xs text-ink-muted">{formatDate(donation.timestamp)}</span></span>
+                      <span className="shrink-0 text-sm font-semibold text-ink">{formatMoney(donation.amount)}</span>
+                    </li>)}
+                  </ul> : <EmptyState icon={IconDonations} title="No donations yet" text="Your recorded gifts will appear here." action={<Link to="/donations" className="btn-soft">Record a donation</Link>} />)
+                    : data.recent_needs.length ? <ul className="divide-y divide-line">
+                      {data.recent_needs.map((need) => <li key={need.id} className="flex items-center justify-between gap-3 py-3">
+                        <span className="min-w-0"><span className="block truncate text-sm font-semibold text-ink">{need.category || 'Need'}</span><span className="text-xs text-ink-muted">Qty {need.quantity ?? '–'} · {formatDate(need.created_at)}</span></span>
+                        <StatusBadge status={need.urgency} />
+                      </li>)}
+                    </ul> : <p className="py-8 text-center text-sm text-ink-muted">No needs to show yet.</p>}
+              </section>
+            </div>
+          )}
 
           {(role === 'admin' || role === 'organization') && !loading && (
             <Section title="Waiting for your decision" className="mt-6">
@@ -98,7 +170,8 @@ export default function Dashboard() {
             </div>}
           </div>}
 
-          <div className={`mt-4 grid gap-4 ${showNeedCharts ? 'lg:grid-cols-2' : ''}`}>
+          {(role !== 'donor' && role !== 'volunteer') && (
+            <div className={`mt-4 grid gap-4 ${showNeedCharts ? 'lg:grid-cols-2' : ''}`}>
             <div className="card p-4">
               <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-base font-semibold">Recent needs</h2><Link to="/needs" className="text-sm font-semibold text-sky-600 hover:underline">View all</Link></div>
               {loading ? <Skeleton className="h-32 w-full" /> : data.recent_needs.length ? (
@@ -118,7 +191,8 @@ export default function Dashboard() {
               {loading ? <Skeleton className="h-32 w-full" /> : data.needs_by_category.length ? <HBars items={data.needs_by_category} />
                 : <p className="py-6 text-center text-sm text-ink-muted">Categories appear once needs are added.</p>}
             </div>}
-          </div>
+            </div>
+          )}
 
           {role === 'admin' && data && (
             <div className="card mt-4 flex flex-wrap items-center justify-between gap-3 p-4">

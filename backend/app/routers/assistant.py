@@ -1,5 +1,4 @@
 import logging
-import os
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -9,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_current_user, require_admin
 from app import models, schemas
-from app.services import audit, embeddings
+from app.services import audit, embeddings, live_facts, llm
 from app.services.embeddings import embed_text
 from app.services import kb_ingest, knowledge_seed, live_assistant, live_retrieval, rag, rag_hybrid
 
@@ -42,9 +41,18 @@ def _retrieve_safely(db: Session, question: str, user: dict, organization_id, ha
             return [], "Policy search is unavailable right now; this answer uses live database data only."
         raise HTTPException(
             status_code=503,
-            detail="The embedding model is unavailable on the server (sentence-transformers). "
-            "Check the backend terminal for details.",
+            detail="The configured knowledge-search service is unavailable. Check the backend configuration and logs.",
         ) from exc
+
+
+def _embed_entry(entry: models.KnowledgeBase) -> None:
+    try:
+        entry.embedding = embed_text(f"{entry.title or ''}. {entry.content or ''}")
+        entry.embedding_model = embeddings.model_id()
+    except embeddings.EmbeddingProviderError as exc:
+        entry.embedding = None
+        entry.embedding_model = None
+        logger.warning("Knowledge entry saved for lexical search; vector indexing unavailable: %s", exc)
 
 
 @router.post("/ask")
@@ -84,7 +92,8 @@ def ask(
     records = live_retrieval.retrieve_records(db, user, effective) if live_allowed else []
     if not has_analysis:
         records = [r for r in records if r["score"] >= 0.3]  # stand-alone record answers need a clear match
-    has_live = has_analysis or bool(records)
+    facts = live_facts.build(db, user, effective)
+    has_live = has_analysis or bool(records) or bool(facts)
 
     # 3) policy knowledge base
     results, notice = _retrieve_safely(db, effective, user, organization_id, has_live)
@@ -92,13 +101,14 @@ def ask(
         results = [r for r in results if r["score"] >= MIN_KB_SCORE_WITH_LIVE]
 
     # 4) answer
-    live_context = None
+    live_parts = []
     if has_analysis:
-        live_context = live_assistant.live_context_text(analysis)
-    elif records:
-        live_context = live_assistant.compose_records_answer(records)
-    if live_context and has_analysis and records:
-        live_context += "\nLIVE RECORDS: " + " | ".join(r["content"] for r in records[:4])
+        live_parts.append(live_assistant.live_context_text(analysis))
+    if facts:
+        live_parts.append(facts["text"])
+    if records:
+        live_parts.append("LIVE RECORDS: " + " | ".join(r["content"] for r in records[:4]))
+    live_context = "\n\n".join(live_parts) or None
     kb_answerable = bool(results and results[0].get("answerable", True))
     if live_context:
         answer, answer_mode = rag.generate_grounded_answer(question, results, live_context)
@@ -110,7 +120,7 @@ def ask(
     if notice:
         answer = f"{answer}\n\n{notice}"
 
-    live_sources = analysis["sources"] if has_analysis else []
+    live_sources = (analysis["sources"] if has_analysis else []) + (facts["sources"] if facts else [])
     history = models.AssistantMessage(
         user_id=user["id"],
         organization_id=organization_id,
@@ -154,27 +164,36 @@ def assistant_status(user: dict = Depends(get_current_user), db: Session = Depen
     embedded = (
         db.query(func.count(models.KnowledgeBase.id)).filter(models.KnowledgeBase.embedding.isnot(None)).scalar() or 0
     )
+    current_model = embeddings.model_id()
+    current_embeddings = (
+        db.query(func.count(models.KnowledgeBase.id))
+        .filter(models.KnowledgeBase.embedding.isnot(None), models.KnowledgeBase.embedding_model == current_model)
+        .scalar() or 0
+    ) if current_model else 0
     return {
         "knowledge_entries": total,
         "embedded_entries": embedded,
-        "needs_indexing": max(total - embedded, 0),
+        "current_embeddings": current_embeddings,
+        "needs_indexing": max(total - current_embeddings, 0) if current_model else 0,
+        "embedding_provider": embeddings.provider_name(),
+        "embedding_model": current_model,
         "guide_entries_available": len(knowledge_seed.ENTRIES),
         "guide_entries_loaded": db.query(func.count(models.KnowledgeBase.id)).filter(
             models.KnowledgeBase.organization_id.is_(None), models.KnowledgeBase.title.in_([e[0] for e in knowledge_seed.ENTRIES])).scalar() or 0,
-        "dense_vectors": embedded > 0,
-        "mode": "grounded_generation" if os.getenv("OPENAI_API_KEY") else "retrieval_only",
+        "dense_vectors": current_embeddings > 0,
+        "mode": "grounded_generation" if llm.config() else "retrieval_only",
     }
 
 
 @router.post("/reindex")
 def reindex(admin: dict = Depends(require_admin), db: Session = Depends(get_db)):
-    """Embed every knowledge-base row that was added without a vector (e.g. by SQL)."""
+    """Index entries that are missing vectors or were embedded with a different provider/model."""
     try:
         count = embeddings.embed_missing_entries(db)
-    except Exception as exc:
+    except embeddings.EmbeddingProviderError as exc:
         db.rollback()
-        logger.exception("Knowledge reindex failed")
-        raise HTTPException(status_code=503, detail="The embedding model is unavailable on the server") from exc
+        logger.warning("Knowledge reindex unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"embedded": count}
 
 
@@ -253,21 +272,85 @@ def create_knowledge(
 ):
     if user["role"] not in ("admin", "organization"):
         raise HTTPException(status_code=403, detail="Only organizations and administrators can add knowledge")
+    if user["role"] == "organization" and not user.get("organization_id"):
+        raise HTTPException(status_code=403, detail="Your account is not linked to an organization")
+    title, content = body.title.strip(), body.content.strip()
+    if not title or not content:
+        raise HTTPException(status_code=422, detail="Title and content cannot be blank")
+    if kb_ingest.screen_chunk(content):
+        raise HTTPException(status_code=422, detail="Remove instruction-like text before saving trusted knowledge")
     entry = models.KnowledgeBase(
-        title=body.title,
-        content=body.content,
-        source=body.source,
+        title=title,
+        content=content,
+        source=body.source.strip() or None if body.source else None,
         organization_id=user.get("organization_id"),
     )
-    try:
-        entry.embedding = embed_text(f"{entry.title}. {entry.content}")
-        entry.embedding_model = "all-MiniLM-L6-v2"
-    except Exception:  # no vector model: the entry is still found by keyword and n-gram retrieval
-        logger.warning("Knowledge entry saved without a vector (embedding model unavailable)")
+    _embed_entry(entry)
     db.add(entry)
+    db.flush()
+    audit.record(db, user, "knowledge.create", "knowledge_base", entry.id,
+                 {"title": entry.title, "organization_id": entry.organization_id})
     db.commit()
     db.refresh(entry)
-    return entry
+    return schemas.KnowledgeEntryOut.model_validate(entry)
+
+
+@router.patch("/knowledge/{entry_id}", response_model=schemas.KnowledgeEntryOut)
+def update_knowledge(
+    entry_id: int,
+    body: schemas.KnowledgeEntryUpdate,
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user["role"] not in ("admin", "organization"):
+        raise HTTPException(status_code=403, detail="Only organizations and administrators can update knowledge")
+    changes = body.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="At least one field must be provided")
+    if any(key in changes and changes[key] is None for key in ("title", "content")):
+        raise HTTPException(status_code=422, detail="Title and content cannot be cleared")
+    entry = db.get(models.KnowledgeBase, entry_id)
+    if entry is None or (
+        user["role"] == "organization"
+        and (not user.get("organization_id") or entry.organization_id != user["organization_id"])
+    ):
+        raise HTTPException(status_code=404, detail="Knowledge entry not found")
+    if (entry.source or "").startswith("upload:"):
+        raise HTTPException(status_code=409, detail="Update uploaded entries by re-uploading the source document")
+
+    original_source = entry.source
+    content_changed = "content" in changes
+    title_changed = "title" in changes
+    if content_changed:
+        visible, hidden = rag_hybrid.split_hidden(entry.content or "")
+        content = changes["content"].strip()
+        if not content:
+            raise HTTPException(status_code=422, detail="Content cannot be blank")
+        if kb_ingest.screen_chunk(content):
+            raise HTTPException(status_code=422, detail="Remove instruction-like text before saving trusted knowledge")
+        entry.content = content + (f"\n\n{hidden}" if hidden else "")
+    if title_changed:
+        title = changes["title"].strip()
+        if not title:
+            raise HTTPException(status_code=422, detail="Title cannot be blank")
+        entry.title = title
+    if "source" in changes:
+        source = changes["source"]
+        if source is not None and source.strip().startswith("upload:"):
+            raise HTTPException(status_code=422, detail="The upload: source prefix is reserved for document ingestion")
+        entry.source = source.strip() or None if source else None
+    if (content_changed or title_changed) and original_source == "CareBridge guide" and entry.source == "CareBridge guide":
+        entry.source = "CareBridge guide (edited)"
+
+    if content_changed or title_changed:
+        _embed_entry(entry)
+    audit.record(db, user, "knowledge.update", "knowledge_base", entry.id,
+                 {"title": entry.title, "organization_id": entry.organization_id})
+    db.commit()
+    db.refresh(entry)
+    result = schemas.KnowledgeEntryOut.model_validate(entry)
+    result.content = rag_hybrid.split_hidden(entry.content or "")[0]
+    return result
 
 
 from typing import Optional as _Optional  # noqa: E402
@@ -331,11 +414,7 @@ def upload_knowledge(body: KnowledgeUpload, user: dict = Depends(get_current_use
     for chunk in plan.add:
         entry = models.KnowledgeBase(title=f"{title}: {chunk.heading}" if chunk.heading else title, content=chunk.text,
                                      source=kb_ingest.source_for(name, chunk), organization_id=scope)
-        try:
-            entry.embedding = embed_text(f"{entry.title}. {entry.content}")
-            entry.embedding_model = "all-MiniLM-L6-v2"
-        except Exception:  # keyword retrieval still finds it; embed_missing_entries fills the vector later
-            logger.warning("Uploaded knowledge chunk saved without a vector (embedding model unavailable)")
+        _embed_entry(entry)
         db.add(entry)
     audit.record(db, user, "knowledge.upload", "knowledge_base", None,
                  {"file": name, "added": len(plan.add), "kept": len(plan.keep), "removed": len(plan.remove), "flagged": len(flagged), "scope": scope})

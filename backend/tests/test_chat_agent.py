@@ -17,7 +17,7 @@ from app.auth import hash_password
 from app.database import Base, get_db
 from app.main import app
 from app.routers import agent_runs, assistant as assistant_router, chat
-from app.services import embeddings, llm, rag
+from app.services import chat_engine, chat_intent, embeddings, llm, rag
 
 PASSWORD = "StrongPass1234"
 
@@ -88,6 +88,29 @@ def world(monkeypatch):
 def ask(client, headers, message, conversation_id=None):
     res = client.post("/chat/stream", headers=headers, json={"message": message, "conversation_id": conversation_id})
     return res, parse_sse(res.text) if res.status_code == 200 else []
+
+
+def test_carebridge_feature_questions_use_the_platform_retrieval_route():
+    questions = [
+        "How are donors matched with children's needs?",
+        "How do organizations submit resource requests?",
+        "How are needs categorized and verified?",
+        "How are donations recorded and allocated?",
+        "How are volunteers matched with opportunities?",
+        "How does career guidance work?",
+        "How do I find educational learning resources?",
+    ]
+    assert all(chat_intent.classify(question) == "carebridge" for question in questions)
+
+
+def test_no_model_fallback_combines_authorized_live_facts_and_retrieved_guidance():
+    answer, mode = chat_engine.fallback_answer({
+        "live_context": "Live data as of 12:00 UTC. Your organization has 2 open needs.",
+        "results": [{"title": "Need workflow", "content": "Organizations submit needs with a category and quantity."}],
+        "kb_answerable": True,
+    })
+    assert "2 open needs" in answer and "Organizations submit needs" in answer and "[1]" in answer
+    assert mode == "live_and_retrieval"
 
 
 # ----------------------------------------------------------------------------- chat

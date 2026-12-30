@@ -33,6 +33,13 @@ def test_a_volunteer_cannot_read_an_organizations_documents_nor_the_reverse():
     assert not acc.read_allowed(VOL_A, "organization", 10) and not acc.read_allowed(ORG_A, "volunteer", 20)
 
 
+def test_child_photos_are_restricted_to_the_childs_organization_and_administrators():
+    child = {"org_id": 10}
+    assert acc.read_allowed(ORG_A, "child", 30, child) and acc.read_allowed(ADMIN, "child", 30, child)
+    assert not acc.read_allowed(ORG_B, "child", 30, child)
+    assert not acc.read_allowed(DONOR, "child", 30, child) and not acc.read_allowed(VOL_A, "child", 30, child)
+
+
 def test_delivery_proof_is_visible_to_the_receiving_organization_the_assigned_volunteer_and_admins_only():
     assert acc.read_allowed(ORG_A, "delivery", 50, TASK) and acc.read_allowed(VOL_A, "delivery", 50, TASK) and acc.read_allowed(ADMIN, "delivery", 50, TASK)
     assert not acc.read_allowed(ORG_B, "delivery", 50, TASK) and not acc.read_allowed(VOL_B, "delivery", 50, TASK)
@@ -55,6 +62,15 @@ def test_an_organization_uploads_its_own_registration_documents_only():
     assert not acc.upload_allowed(ORG_A, "organization", 11, "darpan")                 # another organization's record
     assert not acc.upload_allowed(ORG_A, "organization", 10, "police_verification")    # a volunteer-only kind
     assert not acc.upload_allowed(ORG_A, "volunteer", 20, "id_document")
+
+
+def test_only_the_childs_organization_and_administrators_can_upload_profile_photos():
+    child = {"org_id": 10}
+    assert acc.upload_allowed(ORG_A, "child", 30, "profile_photo", child)
+    assert acc.upload_allowed(ADMIN, "child", 30, "profile_photo", child)
+    assert not acc.upload_allowed(ORG_B, "child", 30, "profile_photo", child)
+    assert not acc.upload_allowed(DONOR, "child", 30, "profile_photo", child)
+    assert not acc.upload_allowed(ORG_A, "child", 30, "supporting", child)
 
 
 def test_a_volunteer_uploads_their_own_identity_documents_only():

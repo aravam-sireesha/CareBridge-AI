@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, FiniteFloat, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, FiniteFloat, HttpUrl, field_validator, model_validator
 
 
 class NeedCreate(BaseModel):
@@ -98,10 +98,26 @@ class VolunteerNeedResponse(DonorNeedResponse):
 class OrganizationCreate(BaseModel):
     name: str
     contact: Optional[str] = None
+    legal_name: Optional[str] = Field(default=None, max_length=300)
+    authorized_representative_name: Optional[str] = Field(default=None, max_length=200)
+    authorized_representative_contact: Optional[str] = Field(default=None, max_length=200)
 
 
 class OrganizationVerification(BaseModel):
     verified: bool
+
+
+class OrganizationPaymentOnboarding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    legal_name: str = Field(min_length=2, max_length=300)
+    authorized_representative_name: str = Field(min_length=2, max_length=200)
+    authorized_representative_contact: str = Field(min_length=5, max_length=200)
+
+
+class OrganizationPaymentControl(BaseModel):
+    payment_enabled: bool
+    payment_onboarding_status: Optional[Literal["pending", "submitted", "approved", "completed", "rejected"]] = None
+    reason: Optional[str] = Field(default=None, max_length=2000)
 
 
 class OrganizationOut(BaseModel):
@@ -110,6 +126,17 @@ class OrganizationOut(BaseModel):
     contact: Optional[str] = None
     verified: bool = False
     created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    description: Optional[str] = None
+    registration_number: Optional[str] = None
+    verification_status: str = "pending"
+    verification_note: Optional[str] = None
+    legal_name: Optional[str] = None
+    authorized_representative_name: Optional[str] = None
+    authorized_representative_contact: Optional[str] = None
+    payment_onboarding_status: str = "pending"
+    payment_enabled: bool = False
+    payment_disabled_reason: Optional[str] = None
 
     @field_validator("verified", mode="before")
     @classmethod
@@ -160,22 +187,169 @@ class VolunteerOut(BaseModel):
 
 class ChildCreate(BaseModel):
     org_id: Optional[int] = None
-    age: int = Field(ge=0, le=25)
+    age: Optional[int] = Field(default=None, ge=0, le=25)
     interests: Optional[str] = Field(default=None, max_length=2000)
     skills: Optional[str] = Field(default=None, max_length=2000)
     academic_performance: Optional[str] = Field(default=None, max_length=2000)
+    full_name: Optional[str] = Field(default=None, max_length=200)
+    preferred_name: Optional[str] = Field(default=None, max_length=100)
+    date_of_birth: Optional[date] = None
+    gender: Optional[Literal["male", "female", "other", "prefer_not_to_say"]] = None
+    status: Literal["active", "inactive", "reunited", "transferred"] = "active"
+    admission_date: Optional[date] = None
+    guardian_name: Optional[str] = Field(default=None, max_length=200)
+    guardian_contact: Optional[str] = Field(default=None, max_length=50)
+    city: Optional[str] = Field(default=None, max_length=100)
+    district: Optional[str] = Field(default=None, max_length=100)
+    state: Optional[str] = Field(default=None, max_length=100)
+    education_level: Optional[str] = Field(default=None, max_length=100)
+    school_name: Optional[str] = Field(default=None, max_length=200)
+    grade: Optional[str] = Field(default=None, max_length=80)
+    learning_strengths: Optional[str] = Field(default=None, max_length=2000)
+    subjects_requiring_support: Optional[str] = Field(default=None, max_length=2000)
+    educational_requirements: Optional[str] = Field(default=None, max_length=2000)
+    special_talents: Optional[str] = Field(default=None, max_length=2000)
+    technical_skills: Optional[str] = Field(default=None, max_length=2000)
+    sports_creative_skills: Optional[str] = Field(default=None, max_length=2000)
+    career_interests: Optional[str] = Field(default=None, max_length=2000)
+    health_status: Optional[str] = Field(default=None, max_length=2000)
+    dietary_requirements: Optional[str] = Field(default=None, max_length=2000)
+    allergies: Optional[str] = Field(default=None, max_length=2000)
+    accessibility_requirements: Optional[str] = Field(default=None, max_length=2000)
+    special_support_requirements: Optional[str] = Field(default=None, max_length=2000)
+    support_categories: list[Literal[
+        "food_nutrition", "education", "medical_assistance", "clothing", "books_stationery",
+        "laptop_digital_learning", "transportation", "career_guidance", "other_support",
+    ]] = Field(default_factory=list, max_length=9)
+    support_description: Optional[str] = Field(default=None, max_length=4000)
+    priority: Literal["low", "medium", "high", "urgent"] = "medium"
+    required_resources: Optional[str] = Field(default=None, max_length=2000)
+    additional_notes: Optional[str] = Field(default=None, max_length=4000)
+
+    @field_validator("full_name", "preferred_name", "guardian_name", mode="before")
+    @classmethod
+    def clean_child_names(cls, value):
+        return value.strip() or None if isinstance(value, str) else value
+
+    @field_validator(
+        "interests", "skills", "academic_performance", "guardian_contact", "city", "district", "state",
+        "education_level", "school_name", "grade", "learning_strengths", "subjects_requiring_support",
+        "educational_requirements", "special_talents", "technical_skills", "sports_creative_skills",
+        "career_interests", "health_status", "dietary_requirements", "allergies",
+        "accessibility_requirements", "special_support_requirements", "support_description",
+        "required_resources", "additional_notes",
+        mode="before",
+    )
+    @classmethod
+    def clean_profile_text(cls, value):
+        return value.strip() or None if isinstance(value, str) else value
+
+    @field_validator("date_of_birth", "admission_date")
+    @classmethod
+    def reject_future_dates(cls, value):
+        if value is not None and value > date.today():
+            raise ValueError("Date cannot be in the future")
+        return value
+
+    @model_validator(mode="after")
+    def require_date_of_birth_or_legacy_age(self):
+        if self.date_of_birth is None and self.age is None:
+            raise ValueError("Date of birth is required")
+        if self.date_of_birth is not None and not self.full_name:
+            raise ValueError("Full name is required when a date of birth is provided")
+        if self.date_of_birth is not None:
+            today = date.today()
+            calculated_age = today.year - self.date_of_birth.year - ((today.month, today.day) < (self.date_of_birth.month, self.date_of_birth.day))
+            if calculated_age > 25:
+                raise ValueError("Child profiles cannot be older than 25 years")
+            if self.age is not None and self.age != calculated_age:
+                raise ValueError("Age is calculated from date of birth")
+        return self
+
+
+class ChildUpdate(ChildCreate):
+    org_id: Optional[int] = None
+    age: Optional[int] = Field(default=None, ge=0, le=25)
+    status: Optional[Literal["active", "inactive", "reunited", "transferred"]] = None
+    priority: Optional[Literal["low", "medium", "high", "urgent"]] = None
+
+    @model_validator(mode="after")
+    def require_date_of_birth_or_legacy_age(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one field is required")
+        if "full_name" in self.model_fields_set and not self.full_name:
+            raise ValueError("Full name cannot be empty")
+        if self.date_of_birth is not None:
+            today = date.today()
+            calculated_age = today.year - self.date_of_birth.year - ((today.month, today.day) < (self.date_of_birth.month, self.date_of_birth.day))
+            if calculated_age > 25:
+                raise ValueError("Child profiles cannot be older than 25 years")
+            if "age" in self.model_fields_set and self.age is not None and self.age != calculated_age:
+                raise ValueError("Age is calculated from date of birth")
+        return self
+
+
+class ChildListOut(BaseModel):
+    id: int
+    org_id: Optional[int] = None
+    age: Optional[int] = None
+    full_name: Optional[str] = None
+    preferred_name: Optional[str] = None
+    date_of_birth: Optional[date] = None
+    status: Optional[str] = None
+    interests: Optional[str] = None
+    skills: Optional[str] = None
+    academic_performance: Optional[str] = None
+    education_level: Optional[str] = None
+    school_name: Optional[str] = None
+    grade: Optional[str] = None
+    support_categories: Optional[list[str]] = None
+    priority: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ChildOut(BaseModel):
     id: int
     org_id: Optional[int] = None
+    organization_name: Optional[str] = None
     age: Optional[int] = None
     interests: Optional[str] = None
     skills: Optional[str] = None
     academic_performance: Optional[str] = None
+    full_name: Optional[str] = None
+    preferred_name: Optional[str] = None
+    date_of_birth: Optional[date] = None
+    gender: Optional[str] = None
+    status: Optional[str] = None
+    admission_date: Optional[date] = None
+    guardian_name: Optional[str] = None
+    guardian_contact: Optional[str] = None
+    city: Optional[str] = None
+    district: Optional[str] = None
+    state: Optional[str] = None
+    education_level: Optional[str] = None
+    school_name: Optional[str] = None
+    grade: Optional[str] = None
+    learning_strengths: Optional[str] = None
+    subjects_requiring_support: Optional[str] = None
+    educational_requirements: Optional[str] = None
+    special_talents: Optional[str] = None
+    technical_skills: Optional[str] = None
+    sports_creative_skills: Optional[str] = None
+    career_interests: Optional[str] = None
+    health_status: Optional[str] = None
+    dietary_requirements: Optional[str] = None
+    allergies: Optional[str] = None
+    accessibility_requirements: Optional[str] = None
+    special_support_requirements: Optional[str] = None
+    support_categories: Optional[list[str]] = None
+    support_description: Optional[str] = None
+    priority: Optional[str] = None
+    required_resources: Optional[str] = None
+    additional_notes: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserRegister(BaseModel):
@@ -294,11 +468,20 @@ class KnowledgeEntryCreate(BaseModel):
     source: Optional[str] = Field(default=None, max_length=500)
 
 
+class KnowledgeEntryUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    content: Optional[str] = Field(default=None, min_length=1, max_length=20000)
+    source: Optional[str] = Field(default=None, max_length=500)
+
+
 class KnowledgeEntryOut(BaseModel):
     id: int
     title: Optional[str]
     content: Optional[str]
     source: Optional[str]
+    organization_id: Optional[int] = None
     embedding_model: Optional[str] = None
 
     class Config:
@@ -344,6 +527,99 @@ class CareerRecommendationOut(BaseModel):
     candidates: list[str]
     model_version: str
     note: str
+
+
+class CareerAssessmentCreate(BaseModel):
+    interests: list[str] = Field(min_length=1, max_length=10)
+    strengths: list[str] = Field(min_length=1, max_length=20)
+    preferred_activities: list[str] = Field(min_length=1, max_length=20)
+    education_level: Optional[str] = Field(default=None, max_length=100)
+    aspirations: Optional[str] = Field(default=None, max_length=2000)
+
+    @field_validator("interests", "strengths", "preferred_activities")
+    @classmethod
+    def clean_assessment_values(cls, values):
+        cleaned = [value.strip() for value in values if value.strip()]
+        if not cleaned:
+            raise ValueError("At least one value is required")
+        if any(len(value) > 100 for value in cleaned):
+            raise ValueError("Each value must be 100 characters or fewer")
+        return cleaned
+
+
+class CareerPathwayRecommendationReview(BaseModel):
+    review_status: Optional[Literal["approved", "rejected"]] = None
+    review_notes: Optional[str] = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def require_review_change(self):
+        if not self.model_fields_set:
+            raise ValueError("Provide a review status or notes")
+        if self.review_status is None and self.review_notes is None:
+            raise ValueError("Provide a review status or notes")
+        return self
+
+
+class CareerProgressCreate(BaseModel):
+    skill: str = Field(min_length=1, max_length=100)
+    goal: str = Field(min_length=1, max_length=300)
+    status: Literal["not_started", "in_progress", "completed"] = "not_started"
+    progress_percent: int = Field(default=0, ge=0, le=100)
+    notes: Optional[str] = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def completed_goal_is_complete(self):
+        if self.status == "completed" and self.progress_percent != 100:
+            raise ValueError("Completed goals must have 100 percent progress")
+        return self
+
+
+class CareerProgressUpdate(BaseModel):
+    status: Optional[Literal["not_started", "in_progress", "completed"]] = None
+    progress_percent: Optional[int] = Field(default=None, ge=0, le=100)
+    notes: Optional[str] = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def require_update(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one field is required")
+        return self
+
+
+class CareerMentorAssignmentCreate(BaseModel):
+    volunteer_id: int = Field(gt=0)
+
+
+class CareerLearningResourceCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    url: HttpUrl
+    description: Optional[str] = Field(default=None, max_length=2000)
+    skill_tags: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("skill_tags")
+    @classmethod
+    def clean_skill_tags(cls, values):
+        cleaned = [value.strip() for value in values if value.strip()]
+        if any(len(value) > 100 for value in cleaned):
+            raise ValueError("Each skill tag must be 100 characters or fewer")
+        return cleaned
+
+
+class CareerMentorSessionCreate(BaseModel):
+    scheduled_at: datetime
+    duration_minutes: int = Field(ge=15, le=480)
+    agenda: Optional[str] = Field(default=None, max_length=500)
+
+
+class CareerMentorSessionUpdate(BaseModel):
+    status: Optional[Literal["scheduled", "completed", "cancelled"]] = None
+    notes: Optional[str] = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def require_update(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one field is required")
+        return self
 
 
 class FraudScoreRequest(BaseModel):

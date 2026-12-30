@@ -34,6 +34,11 @@ export default function Register() {
   useEffect(() => { api.phoneVerificationConfig().then((c) => setPhoneRequired(c.required === true)).catch(() => setPhoneRequired(false)) }, [])
 
   const mismatch = f.confirm && f.password !== f.confirm
+  const submitHint = mismatch
+    ? 'Your passwords do not match.'
+    : f.password.length < 12
+      ? 'Use a password with at least 12 characters to create your account.'
+      : ''
   const submit = async (e) => {
     e.preventDefault()
     setError('')
@@ -139,7 +144,8 @@ export default function Register() {
             </Field>
           </div>
 
-          <Button type="submit" loading={loading} disabled={f.password.length < 12 || mismatch} className="mt-7 w-full py-3">{loading ? 'Creating account…' : 'Create account'}</Button>
+          <Button type="submit" loading={loading} disabled={f.password.length < 12 || mismatch} aria-describedby={submitHint ? 'register-submit-hint' : undefined} className="mt-7 w-full py-3">{loading ? 'Creating account…' : 'Create account'}</Button>
+          {submitHint && <p id="register-submit-hint" role="status" className="mt-2 text-center text-xs text-ink-muted">{submitHint}</p>}
           <p className="mt-4 text-center text-xs text-ink-muted">New organizations are reviewed by an administrator before their needs become visible to donors and volunteers.</p>
         </form>
       </div>

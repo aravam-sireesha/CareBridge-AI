@@ -1,6 +1,6 @@
 import React from 'react'
 import { describe, it, expect } from 'vitest'
-import { render, screen, within, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../src/App.jsx'
@@ -73,10 +73,14 @@ describe('CareBridge UI against the live backend', () => {
     await screen.findByRole('heading', { name: /^children$/i }, wait)
     await user.click(screen.getAllByRole('button', { name: /add child/i })[0])
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByRole('spinbutton'), '11')
-    await user.type(within(dialog).getByPlaceholderText(/drawing, cricket/i), 'Painting and science')
+    const childName = `E2E Child ${stamp}`
+    await user.type(within(dialog).getByLabelText(/full name/i), childName)
+    fireEvent.change(within(dialog).getByLabelText(/date of birth/i), { target: { value: '2015-01-01' } })
+    await user.type(within(dialog).getByLabelText(/hobbies and interests/i), 'Painting and science')
     await user.click(within(dialog).getByRole('button', { name: /save child/i }))
-    await screen.findByText(/Painting and science/i, {}, wait)
+    await screen.findByText(childName, {}, wait)
+    await user.click(within(screen.getByRole('row', { name: new RegExp(childName) })).getByRole('link', { name: /view profile/i }))
+    await screen.findByText('Painting and science', {}, wait)
 
     await user.click(screen.getAllByRole('link', { name: /^needs$/i })[0])
     await screen.findByRole('heading', { name: /^needs$/i }, wait)

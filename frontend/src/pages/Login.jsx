@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { Button, Field } from '../components/ui.jsx'
 import Logo from '../components/Logo.jsx'
-import { IconEye, IconEyeOff, IconMail, IconLock, IconChildren, IconDonations, IconPeople, IconBuilding, IconAlert, IconHome } from '../components/icons.jsx'
+import { IconEye, IconEyeOff, IconMail, IconLock, IconDonations, IconPeople, IconBuilding, IconShield, IconAlert, IconHome } from '../components/icons.jsx'
 
 const QUOTES = [
   'Every child deserves a childhood. Together, we can build a foundation of love, education, and opportunity for orphans worldwide.',
@@ -21,6 +21,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [q, setQ] = useState(0)
+  const [role, setRole] = useState('donor')
   const { login, isAuthenticated } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
@@ -58,11 +59,26 @@ export default function Login() {
             <p className="font-script text-5xl leading-tight drop-shadow">Every child<br />deserves a chance</p>
             <p key={q} className="animate-rise-in mt-6 max-w-lg text-[15px] leading-relaxed text-white/90">“{QUOTES[q]}”</p>
             <div className="mt-4 flex gap-1.5">{QUOTES.map((_, i) => <span key={i} className={`h-1.5 rounded-full transition-all ${i === q ? 'w-8 bg-white' : 'w-2 bg-white/40'}`} />)}</div>
-            <div className="mt-8 grid max-w-xl grid-cols-4 gap-3">
-              {[[IconChildren, 'Children', 'Safe & supported'], [IconDonations, 'Donors', 'Make an impact'], [IconPeople, 'Volunteers', 'Share your time'], [IconBuilding, 'NGOs', 'Create change']].map(([I, t, s]) => (
-                <div key={t} className="rounded-2xl bg-white/12 p-3 ring-1 ring-white/20 backdrop-blur">
-                  <I className="h-5 w-5 text-amber-200" /><p className="mt-2 text-xs font-semibold">{t}</p><p className="text-[10px] text-white/70">{s}</p>
-                </div>
+            <div className="mt-8 grid max-w-xl grid-cols-4 gap-3" role="group" aria-label="Select your role">
+              {[
+                [IconDonations, 'Donor', 'Make an impact', 'donor'],
+                [IconPeople, 'Volunteer', 'Share your time', 'volunteer'],
+                [IconShield, 'Admin', 'Manage & grow', 'admin'],
+                [IconBuilding, 'Organization', 'Create change', 'organization']
+              ].map(([I, title, hint, value]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={role === value}
+                  onClick={() => setRole(value)}
+                  className={`rounded-2xl bg-white/12 p-3 text-left ring-1 backdrop-blur transition ${
+                    role === value ? 'ring-amber-200' : 'ring-white/20'
+                  }`}
+                >
+                  <I className="h-5 w-5 text-amber-200" />
+                  <p className="mt-2 text-xs font-semibold">{title}</p>
+                  <p className="text-[10px] text-white/70">{hint}</p>
+                </button>
               ))}
             </div>
           </div>

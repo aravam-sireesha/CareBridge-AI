@@ -49,6 +49,24 @@ def test_an_organization_uploads_and_the_file_is_stored_privately_under_a_random
     assert db.query(models.AuditLog).filter_by(action="document.uploaded").count() == 1
 
 
+def test_child_profile_photos_use_private_storage_and_organization_scoped_access(env, store):
+    client, db, h, ids = env
+    org_id = ids_of(db, ORG).organization_id
+    child = models.Child(org_id=org_id, age=10, full_name="Asha")
+    db.add(child)
+    db.commit()
+    photo = up(client, h, ORG, "child", child.id, "profile_photo", PNG, "image/png", "../../portrait.png")
+    assert photo.status_code == 200, photo.text
+    assert photo.json()["original_name"] == "child-profile-photo.png"
+    stored = db.query(models.StoredDocument).filter_by(id=photo.json()["id"]).one()
+    assert stored.object_key.startswith(f"child/{child.id}/profile_photo/") and stored.object_key in store.objects
+    assert client.get("/documents", params={"owner_type": "child", "owner_id": child.id}, headers=h(ORG)).json()["documents"]
+    assert client.get("/documents", params={"owner_type": "child", "owner_id": child.id}, headers=h(OUT_ORG)).status_code == 404
+    assert client.get(f"/documents/{photo.json()['id']}/url", headers=h(DONOR)).status_code == 404
+    assert client.get(f"/documents/{photo.json()['id']}/url", headers=h(ORG)).status_code == 200
+    assert up(client, h, ORG, "child", child.id, "profile_photo", PDF, "application/pdf").status_code == 422
+
+
 @pytest.mark.parametrize("data,ctype,name", [(b"MZ not a pdf", "application/pdf", "a.pdf"), (PDF, "image/png", "a.pdf"), (PDF + b"/JavaScript (x)", "application/pdf", "a.pdf"), (b"", "application/pdf", "a.pdf")])
 def test_bad_files_are_refused_and_nothing_is_stored(env, store, data, ctype, name):
     client, db, h, ids = env

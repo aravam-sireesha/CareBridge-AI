@@ -15,11 +15,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / "alembic" / "versions"
-CHAIN = ["20261024_locations", "20261025_otp", "20261026_deliveries", "20261027_tracking", "20261028_availability", "20261029_email_verification", "20261105_phone_verification", "20261106_tracking_sessions", "20261107_push_notifications", "20261108_jobs_storage_payments"]
+CHAIN = ["20261024_locations", "20261025_otp", "20261026_deliveries", "20261027_tracking", "20261028_availability", "20261029_email_verification", "20261105_phone_verification", "20261106_tracking_sessions", "20261107_push_notifications", "20261108_jobs_storage_payments", "20261127_career_guidance", "20261216_child_profiles", "20261216_razorpay_direct", "20261216_razorpay_complete", "20261216_career_recommendations", "20261219_org_payment_updated", "20261221_payment_privacy", "20261224_direct_upi_donations", "20261225_direct_upi_enhancements", "20261228_upi_status_expired"]
 NEW_TABLES = {"otp_challenges": "OtpChallenge", "delivery_tasks": "DeliveryTask", "delivery_events": "DeliveryEvent", "delivery_locations": "DeliveryLocation",
               "tracking_sessions": "TrackingSession", "location_history": "LocationHistory",
               "push_subscriptions": "PushSubscription", "notification_events": "NotificationEvent",
-              "background_jobs": "BackgroundJob", "stored_documents": "StoredDocument", "payment_transactions": "PaymentTransaction", "payment_events": "PaymentEvent"}
+              "background_jobs": "BackgroundJob", "stored_documents": "StoredDocument", "payment_transactions": "PaymentTransaction", "payment_events": "PaymentEvent",
+              "career_assessments": "CareerAssessment", "career_progress": "CareerProgress",
+              "career_pathway_recommendations": "CareerPathwayRecommendation",
+              "career_mentor_assignments": "CareerMentorAssignment", "career_learning_resources": "CareerLearningResource",
+              "career_mentor_sessions": "CareerMentorSession",
+              "organization_transfers": "OrganizationTransfer", "organization_upi_settings": "OrganizationUpiSetting",
+              "direct_upi_donations": "DirectUpiDonation", "donation_allocations": "DonationAllocation",
+              "donation_audit_logs": "DonationAuditLog"}
 
 try:
     import sqlalchemy  # noqa: F401
@@ -63,11 +70,13 @@ class Db:
         self.conn.execute("PRAGMA foreign_keys=ON")
         for t in ("users", "needs", "organizations", "matches"):
             self.conn.execute(f'CREATE TABLE {t} (id INTEGER PRIMARY KEY, name TEXT)')
+        self.conn.execute("CREATE TABLE children (id INTEGER PRIMARY KEY, org_id INTEGER, age INTEGER, interests TEXT, skills TEXT, academic_performance TEXT)")
         self.conn.execute("CREATE TABLE donors (id INTEGER PRIMARY KEY, name TEXT, location TEXT)")
         self.conn.execute("CREATE TABLE volunteers (id INTEGER PRIMARY KEY, name TEXT, skills TEXT)")
         self.conn.execute("INSERT INTO users VALUES (1, 'u')"); self.conn.execute("INSERT INTO needs VALUES (1, 'need')"); self.conn.execute("INSERT INTO organizations VALUES (1, 'org')")
         self.conn.execute("INSERT INTO donors VALUES (1, 'Dana', 'Banjara Hills'), (2, 'Ravi', NULL)")
         self.conn.execute("INSERT INTO volunteers VALUES (1, 'Vik', 'driving')")
+        self.conn.execute("INSERT INTO children VALUES (1, 1, 12, 'drawing', 'reading', NULL)")
 
     def run(self, revision: str, direction: str):
         module = load(revision)
@@ -138,10 +147,20 @@ def test_upgrade_creates_exactly_the_tables_and_columns_the_models_define():
 
 def test_existing_rows_survive_and_new_columns_start_empty():
     db = new_db(); upgrade_all(db)
+    assert db.columns("organizations")["updated_at"] is True
+    assert db.conn.execute("SELECT id, name FROM organizations").fetchall() == [(1, "org")]
     assert db.conn.execute("SELECT id, name, location FROM donors ORDER BY id").fetchall() == [(1, "Dana", "Banjara Hills"), (2, "Ravi", None)]
     assert db.conn.execute("SELECT id, name, skills FROM volunteers").fetchall() == [(1, "Vik", "driving")]
     assert db.conn.execute("SELECT latitude, longitude, location_updated_at FROM donors WHERE id = 1").fetchone() == (None, None, None)
     assert db.conn.execute("SELECT service_radius_km FROM volunteers").fetchone() == (None,)
+    assert db.conn.execute("SELECT id, org_id, age, interests, skills FROM children").fetchall() == [(1, 1, 12, "drawing", "reading")]
+    assert db.conn.execute("SELECT full_name, date_of_birth, health_status, guardian_contact FROM children WHERE id = 1").fetchone() == (None, None, None, None)
+
+
+def test_child_profile_migration_matches_model_and_defaults_existing_status():
+    db = new_db(); upgrade_all(db)
+    assert db.columns("children") == model_columns("Child")
+    assert db.conn.execute("SELECT status, priority FROM children WHERE id = 1").fetchone() == ("active", "medium")
 
 
 def test_existing_users_are_untouched_and_not_pending_after_the_verification_migration():
@@ -217,8 +236,9 @@ def test_additive_migrations_never_add_a_required_column_to_an_existing_table():
         for node in ast.walk(ast.parse(src)):
             if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "add_column":
                 column = node.args[1]
-                nullable = [k.value.value for k in column.keywords if k.arg == "nullable"]
-                assert nullable == [True], f"{rev}: add_column must be nullable=True"
+                nullable = [k.value.value for k in column.keywords if k.arg == "nullable" and isinstance(k.value, ast.Constant)]
+                default = [k.value for k in column.keywords if k.arg == "server_default"]
+                assert nullable == [True] or (nullable == [False] and default), f"{rev}: required additions need a database default"
 
 
 def test_a_resent_trail_point_is_rejected_by_the_database_itself():

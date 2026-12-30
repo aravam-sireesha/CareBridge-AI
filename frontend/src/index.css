@@ -42,6 +42,70 @@ body { -webkit-font-smoothing: antialiased; }
 
 .reveal { animation: riseIn .55s ease-out both; }
 
+.cb-app-shell {
+  --cb-bg: 247 247 242;
+  --cb-surface: 255 255 255;
+  --cb-line: 227 232 230;
+  --cb-ink: 37 43 45;
+  --cb-ink-muted: 112 121 122;
+  --cb-primary: 33 125 131;
+}
+
+.cb-app-shell .btn-primary { background-color: #217D83; }
+.cb-app-shell .btn-primary:hover { background-color: #176F76; }
+.cb-app-shell .dashboard-main { background-color: #F7F7F2; }
+.dashboard-welcome {
+  border: 1px solid #E1ECE9;
+  background: linear-gradient(105deg, #E6F3F1 0%, #F7F8F3 55%, #FCFBF8 100%);
+}
+.dashboard-workspace-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  border: 1px solid #D7E9E6;
+  border-radius: 9999px;
+  background: rgba(255,255,255,.82);
+  padding: .25rem .65rem;
+  color: #176F76;
+  font-size: .7rem;
+  font-weight: 700;
+}
+.dashboard-finance {
+  border-color: #E8DFC8;
+  background: #FFFEFA;
+  text-decoration: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.dashboard-finance:hover { border-color: #D5C28E; box-shadow: 0 2px 8px rgba(90,72,25,.06); }
+.dashboard-finance-button {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  border-radius: .75rem;
+  background: #A98222;
+  padding: .55rem .9rem;
+  color: #fff;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.dashboard-stat, .dashboard-panel { border-color: #E3E8E6; box-shadow: 0 1px 2px rgba(37,43,45,.035); }
+.dashboard-panel { min-height: 100%; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+.dark .cb-app-shell {
+  --cb-bg: 11 17 32;
+  --cb-surface: 17 28 49;
+  --cb-line: 38 54 80;
+  --cb-ink: 241 245 249;
+  --cb-ink-muted: 156 173 198;
+  --cb-primary: 37 99 235;
+}
+.dark .cb-app-shell .btn-primary { background-color: #2563EB; }
+.dark .cb-app-shell .btn-primary:hover { background-color: #1D4ED8; }
+.dark .dashboard-welcome { border-color: #263650; background: linear-gradient(105deg, #142A3A 0%, #111C31 70%); }
+.dark .dashboard-workspace-badge { border-color: #314363; background: #111C31; color: #93C5FD; }
+.dark .dashboard-finance { border-color: #4B4028; background: #191B20; }
+.dark .dashboard-finance-button { background: #8F6D1F; }

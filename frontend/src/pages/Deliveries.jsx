@@ -7,6 +7,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { openParam } from '../lib/openParam.js'
 import { Button, EmptyState, ErrorState, Field, Modal, PageHeader, Pill, Skeleton, StatCard, formatDate } from '../components/ui.jsx'
 import { IconDonations, IconHand, IconPlus } from '../components/icons.jsx'
+import '../cb.css'
 import LiveTracking from '../components/LiveTracking.jsx'
 import { JOURNEY, RESOLUTIONS, STATUS_TONE, buildPayload, fieldFor, groupOf, journeyProgress } from '../lib/deliveryUi.js'
 
@@ -20,17 +21,16 @@ const TABS = [['action', 'Needs your action'], ['progress', 'In progress'], ['do
 
 function Journey({ status }) {
   const done = journeyProgress(status)
-  if (done < 0) return null
+  if (done < 0) return <p className="mt-3 text-sm text-ink-muted">Progress tracking is paused or closed for this delivery.</p>
   return (
-    <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Delivery progress">
-      {JOURNEY.map((s, i) => (
-        <li key={s.key} className={`flex items-center gap-1.5 ${i < done ? 'font-semibold text-green-700' : 'text-ink-muted'}`} aria-current={i === done - 1 ? 'step' : undefined}>
-          <span className={`h-2 w-2 rounded-full ${i < done ? 'bg-green-600' : 'bg-line'}`} aria-hidden="true" />{s.label}
-        </li>
-      ))}
+    <ol className="cbt" aria-label="Delivery progress">
+      {JOURNEY.map((s, i) => <li key={s.key} className={i < done ? 'ok' : i === done ? 'now' : ''} aria-current={i === done ? 'step' : undefined}><i aria-hidden="true">{i < done ? '✓' : i + 1}</i>{s.label}</li>)}
     </ol>
   )
 }
+
+const ART = [[/food|rice|nutri|grocer/i, '🍚'], [/laptop|computer|digital|electronic/i, '💻'], [/cloth|uniform|shoe/i, '👕'], [/medic|health/i, '🩺'], [/educat|book|school|station/i, '📚']]
+const artFor = (t) => ART.find(([re]) => re.test(`${t.need.category} ${t.item_description} ${t.need.title}`))?.[1] || '📦'
 
 function ProposeForm({ open, onClose, onCreated, preset }) {
   const toast = useToast()
@@ -211,9 +211,9 @@ export default function Deliveries() {
         actions={canPropose && <Button variant="ghost" className="border-white/40 bg-white/95" onClick={() => setProposing(true)}><IconPlus className="h-4 w-4" /> Propose a delivery</Button>} />
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Planned or committed" value={q ? q.planned + q.committed : '–'} icon={IconHand} tone="sky" hint="Not yet accepted by a volunteer" />
+        <StatCard label="Planned or committed" value={q ? q.planned + q.committed : '–'} icon={IconHand} tone="green" hint="Not yet accepted by a volunteer" />
         <StatCard label="On the way" value={q ? q.in_progress : '–'} icon={IconHand} tone="teal" hint="Accepted through in transit" />
-        <StatCard label="Delivered, not confirmed" value={q ? q.delivered : '–'} icon={IconHand} tone="amber" hint="Waiting for the organization" />
+        <StatCard label="Delivered, not confirmed" value={q ? q.delivered : '–'} icon={IconHand} tone="teal" hint="Waiting for the organization" />
         <StatCard label="Receipt confirmed" value={q ? q.confirmed : '–'} icon={IconDonations} tone="green" hint="What organizations actually received" />
       </div>
 
@@ -234,22 +234,24 @@ export default function Deliveries() {
               text={tasks.length === 0 ? (canPropose ? 'Propose a delivery to connect a donor with one of your needs.' : 'Deliveries you are part of will appear here.') : 'Try another tab.'}
               action={tasks.length === 0 && canPropose ? <Button onClick={() => setProposing(true)}><IconPlus className="h-4 w-4" /> Propose a delivery</Button> : null} /></div>
           ) : (
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {shown.map((t) => (
-                <li key={t.id}>
-                  <button type="button" onClick={() => setOpenId(t.id)} className="card card-hover w-full p-4 text-left">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-ink">{t.need.title || t.need.category} <span className="font-normal text-ink-muted">· {t.quantity}{t.item_description ? ` · ${t.item_description}` : ''}</span></p>
-                        <p className="text-xs text-ink-muted">{t.organization.name}{t.donor ? ` · from ${t.donor.name}` : ''}{t.volunteer ? ` · ${t.volunteer.name}` : ''} · updated {formatDate(t.updated_at)}</p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {t.allowed_actions.length > 0 && groupOf(t) === 'action' && <Pill tone="amber">Your turn</Pill>}
-                        <Pill tone={STATUS_TONE[t.status] || 'gray'}>{t.status_label}</Pill>
-                      </div>
+                <li key={t.id} className="cbc cbd">
+                  <div className="cbimg" role="img" aria-label={t.need.category || 'Resource'}>{artFor(t)}</div>
+                  <div className="min-w-0 flex-1">
+                    <details className="cbm"><summary aria-label="Delivery actions">⋯</summary><div>
+                      {[{ action: 'view', label: 'View details' }, ...t.allowed_actions].map((x) => <button key={x.action} type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; setOpenId(t.id) }}>{x.label}</button>)}
+                    </div></details>
+                    <h3 className="pr-10 text-lg font-bold">{t.need.title || t.need.category}</h3>
+                    <p className="text-sm">{t.need.category} · Quantity {t.quantity}{t.item_description ? ` · ${t.item_description}` : ''}</p>
+                    <p className="text-sm text-ink-muted">To {t.organization.name}{t.donor ? ` · from ${t.donor.name}` : ''} · updated {formatDate(t.updated_at)}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {t.allowed_actions.length > 0 && groupOf(t) === 'action' && <Pill tone="amber">Your turn</Pill>}
+                      <Pill tone={STATUS_TONE[t.status] || 'gray'}>{t.status_label}</Pill>
                     </div>
-                    <div className="mt-3"><Journey status={t.status} /></div>
-                  </button>
+                    <Journey status={t.status} />
+                    <div className="mt-3 text-right"><button type="button" className="cbbtn" onClick={() => setOpenId(t.id)}>Track delivery</button></div>
+                  </div>
                 </li>
               ))}
             </ul>

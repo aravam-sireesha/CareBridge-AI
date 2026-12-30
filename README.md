@@ -28,6 +28,22 @@ python scripts/create_admin.py
 
 Organization and supporter data is scoped by account role. AI review decisions and account role management remain administrator-only. Password reset uses a hashed, one-time, 30-minute token. Configure `SMTP_HOST`, `SMTP_FROM`, and the optional `SMTP_*` credentials in `backend/.env`; reset requests otherwise show that mail is unavailable. Responses do not reveal whether an email is registered.
 
+## Child profiles
+
+Organizations manage child profiles from `/children`; profile edits, education and support filters, and private health/contact details use the authenticated API and PostgreSQL. Child profile photos use the existing private object-storage service and are available only to the child's organization and administrators. Configure `S3_BUCKET`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` in `backend/.env` to enable uploads; apply database changes with `python -m alembic upgrade head`.
+
+## Direct UPI QR donations
+
+CareBridge uses Direct UPI QR payments without any third-party payment gateway. Organizations submit their official UPI ID and account holder display name in Settings; an administrator must verify and approve them before donors can see the organization or generate payment QR codes.
+
+Each donor donation creates a unique reference (`CB-UPI-...`) in `PENDING` status and generates a dynamic `upi://pay` URI and scannable QR code compatible with Google Pay, PhonePe, Paytm, BHIM, and other UPI apps. Funds transfer directly from the donor's bank account to the organization's UPI-linked bank account.
+
+Generating a QR code or submitting a UTR/RRN **never** marks a donation as successful automatically. Only an authorized administrator reviewing actual bank statements or merchant transaction records can mark a donation as `SUCCESS` (`verified`), reject invalid claims (`REJECTED`), or deactivate an organization's UPI registration. Stale pending QR requests without a UTR/RRN expire automatically after `UPI_PENDING_EXPIRY_HOURS` (default `24` hours). Only `SUCCESS` donations count toward verified donation totals and are eligible for downloadable verified PDF receipts.
+
+No bank credentials, UPI PINs, or payment gateway secrets are collected or stored. Historical legacy payment archive tables are preserved intact in PostgreSQL.
+
+Optional payment evidence uses the existing private S3-compatible object storage configuration (`S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and optional `S3_ENDPOINT` / `S3_REGION`). Dynamic QR generation uses `qrcode` (Python backend) and `qrcode` (npm frontend) and requires no external QR API. Apply database migrations with `python -m alembic upgrade head` from `backend`.
+
 ## RAG assistant
 
 The assistant stores each conversation turn and its source matches in the database. Organizations can add approved references in the assistant screen; each entry is embedded on save and scoped to its organization. Seeded entries can be embedded with `python scripts/embed_knowledge_base.py` from `backend`. The first embedding call downloads `all-MiniLM-L6-v2`. Configure `OPENAI_API_KEY` (and optionally `OPENAI_BASE_URL` and `OPENAI_MODEL`) to enable source-grounded natural-language generation. Without an LLM key, the API returns retrieved source excerpts instead of implying a generated answer.

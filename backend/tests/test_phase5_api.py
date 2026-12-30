@@ -1,8 +1,5 @@
-"""Phase 5 through the real database: scheduled handlers, the e-mail/push channels, and Razorpay endpoints. Needs FastAPI + SQLAlchemy.
+"""Phase 5 through the real database: scheduled handlers and the e-mail/push/WhatsApp channels. Needs FastAPI + SQLAlchemy.
 Run with:  python -m pytest tests/test_phase5_api.py -q"""
-import hashlib
-import hmac
-import json
 from datetime import timedelta
 
 import pytest
@@ -10,14 +7,12 @@ import pytest
 from app import models
 from app.jobs import handlers, jobqueue as q
 from app.jobs.jobqueue import JobContext, PermanentError
-from app.routers import payments as pay_router
-from app.services import events as live, payments, push_dispatch, tracking, webpush
+from app.services import events as live, push_dispatch, tracking, webpush
 from app.services.webpush import SendResult
 from test_deliveries_api import _put_fix, _to_transit, do, env, journey_to  # noqa: F401  (env is a fixture)
 
 VOL, ORG, DONOR, ADMIN, OUT = "vol@x.org", "org@x.org", "donor@x.org", "admin@x.org", "donor2@x.org"
 CTX, FINAL = JobContext("j", 1, 5), JobContext("j", 5, 5)
-SECRET, WH_SECRET = "key_secret_test", "whsec_test"
 
 
 def user(db, email):
@@ -238,142 +233,46 @@ def test_whatsapp_needs_opt_in_and_a_verified_number(worker_db):
     assert fake.calls and fake.calls[0]["template"]["name"] == "delivery_update_v1"
 
 
-# ---------------------------------------------------------------- Razorpay endpoints
-PAY_ENV = {"PAYMENTS_ENABLED": "true", "RAZORPAY_KEY_ID": "rzp_test_abc", "RAZORPAY_KEY_SECRET": SECRET, "RAZORPAY_WEBHOOK_SECRET": WH_SECRET}
-ORDER, PAYID = "order_Abc12345678", "pay_Def12345678"
-
-
-@pytest.fixture
-def razorpay(env, monkeypatch):
-    for k, v in PAY_ENV.items():
-        monkeypatch.setenv(k, v)
-    calls = []
-    def fake_order(amount, receipt, notes, env_, transport=None):
-        calls.append((amount, receipt, notes)); return {"order_id": ORDER, "amount_paise": amount, "currency": "INR"}
-    monkeypatch.setattr(pay_router.payments, "create_order", fake_order)
-    client, db, h, ids = env
-    org = user(db, ORG).organization_id; o = db.get(models.Organization, org); o.verified = True; db.commit()
-    return env, org, calls
-
-
-def order(client, h, who, org, amount=500):
-    return client.post("/payments/orders", headers=h(who), json={"amount_rupees": amount, "organization_id": org})
-
-
-def sign(order_id, pid): return hmac.new(SECRET.encode(), f"{order_id}|{pid}".encode(), hashlib.sha256).hexdigest()
-def wh(body: dict, secret=WH_SECRET): raw = json.dumps(body).encode(); return raw, hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
-def event(kind, amount=50000, order_id=ORDER, pid=PAYID): return {"event": kind, "payload": {"payment": {"entity": {"id": pid, "order_id": order_id, "amount": amount}}}}
-def post_wh(client, raw, sig, eid="evt_1"): return client.post("/payments/webhook", content=raw, headers={"x-razorpay-signature": sig, "x-razorpay-event-id": eid, "content-type": "application/json"})
-
-
-def test_payments_are_off_by_default(env, monkeypatch):
-    client, db, h, ids = env
-    for k in PAY_ENV: monkeypatch.delenv(k, raising=False)
-    assert client.get("/payments/config", headers=h(DONOR)).json() == {"enabled": False, "key_id": None}
-    assert order(client, h, DONOR, user(db, ORG).organization_id).status_code == 503
-    assert client.post("/payments/webhook", content=b"{}").status_code == 503
-
-
-def test_only_donors_can_start_a_payment_for_a_verified_organization_with_a_valid_amount(razorpay):
-    (client, db, h, ids), org, calls = razorpay
-    assert order(client, h, ORG, org).status_code == 403 and order(client, h, VOL, org).status_code == 403
-    assert order(client, h, DONOR, 999999).status_code == 404
-    db.get(models.Organization, org).verified = False; db.commit()
-    assert order(client, h, DONOR, org).status_code == 404
-    db.get(models.Organization, org).verified = True; db.commit()
-    for bad in (0, -5, 0.5, 10.123, 50001):
-        assert order(client, h, DONOR, org, bad).status_code == 422
-    assert calls == []                                                                  # nothing reached Razorpay for any of those
-
-
-def test_the_server_fixes_the_amount_and_records_the_order(razorpay):
-    (client, db, h, ids), org, calls = razorpay
-    r = order(client, h, DONOR, org, 500)
-    assert r.status_code == 200 and calls[0][0] == 50000 and r.json()["amount_paise"] == 50000 and r.json()["key_id"] == "rzp_test_abc" and "key_secret" not in r.text
-    t = db.query(models.PaymentTransaction).one()
-    assert (t.status, t.amount_paise, t.user_id) == ("created", 50000, user(db, DONOR).id)
-
-
-def test_verification_needs_a_genuine_signature_and_the_buyers_own_order(razorpay):
-    (client, db, h, ids), org, _ = razorpay
-    order(client, h, DONOR, org)
-    body = lambda sig, pid=PAYID: {"razorpay_order_id": ORDER, "razorpay_payment_id": pid, "razorpay_signature": sig}   # noqa: E731
-    assert client.post("/payments/verify", headers=h(DONOR), json=body("0" * 64)).status_code == 400
-    assert db.query(models.PaymentTransaction).one().status == "created"
-    assert db.query(models.AuditLog).filter_by(action="payment.signature_rejected").count() == 1
-    assert client.post("/payments/verify", headers=h(OUT), json=body(sign(ORDER, PAYID))).status_code == 404            # someone else's order
-    ok = client.post("/payments/verify", headers=h(DONOR), json=body(sign(ORDER, PAYID)))
-    assert ok.status_code == 200 and ok.json()["status"] == "captured"
-    assert client.post("/payments/verify", headers=h(DONOR), json=body(sign(ORDER, PAYID))).status_code == 200            # repeating is harmless
-    assert client.post("/payments/verify", headers=h(DONOR), json=body(sign(ORDER, "pay_Other1234567", ), "pay_Other1234567")).status_code == 409
-
-
-def test_the_webhook_trusts_only_a_correct_signature_over_the_raw_body(razorpay):
-    (client, db, h, ids), org, _ = razorpay
-    order(client, h, DONOR, org)
-    raw, sig = wh(event("payment.captured"))
-    assert post_wh(client, raw, "0" * 64).status_code == 400 and post_wh(client, raw, "").status_code == 400
-    assert post_wh(client, raw.replace(b"50000", b"50001"), sig).status_code == 400
-    assert post_wh(client, raw, wh(event("payment.captured"), "wrong")[1]).status_code == 400
-    assert db.query(models.PaymentTransaction).one().status == "created" and db.query(models.PaymentEvent).count() == 0
-    assert post_wh(client, raw, sig).status_code == 200
-    db.expire_all(); assert db.query(models.PaymentTransaction).one().status == "captured"
-
-
-def test_a_redelivered_webhook_changes_nothing(razorpay):
-    (client, db, h, ids), org, _ = razorpay
-    order(client, h, DONOR, org)
-    raw, sig = wh(event("payment.captured"))
-    assert post_wh(client, raw, sig, "evt_1").json() == {"ok": True}
-    assert post_wh(client, raw, sig, "evt_1").json() == {"ok": True, "duplicate": True}
-    assert db.query(models.PaymentEvent).count() == 1
-
-
-def test_late_or_wrong_events_cannot_undo_or_corrupt_a_payment(razorpay):
-    (client, db, h, ids), org, _ = razorpay
-    order(client, h, DONOR, org)
-    post_wh(client, *wh(event("payment.captured")), "evt_a")
-    post_wh(client, *wh(event("payment.failed")), "evt_b")                              # a late failure after capture
-    db.expire_all(); assert db.query(models.PaymentTransaction).one().status == "captured"
-    post_wh(client, *wh(event("refund.processed")), "evt_c")
-    post_wh(client, *wh(event("payment.captured")), "evt_d")
-    db.expire_all(); assert db.query(models.PaymentTransaction).one().status == "refunded"
-
-
-def test_a_webhook_with_a_different_amount_never_marks_the_payment(razorpay):
-    (client, db, h, ids), org, _ = razorpay
-    order(client, h, DONOR, org)
-    assert post_wh(client, *wh(event("payment.captured", amount=100)), "evt_x").status_code == 200
-    db.expire_all(); assert db.query(models.PaymentTransaction).one().status == "created"
-
-
-def test_unknown_orders_and_unreadable_events_are_acknowledged_so_razorpay_stops_retrying(razorpay):
-    (client, db, h, ids), org, _ = razorpay
-    assert post_wh(client, *wh(event("payment.captured", order_id="order_Nope1234567")), "evt_u").status_code == 200
-    raw = b"not json"; sig = hmac.new(WH_SECRET.encode(), raw, hashlib.sha256).hexdigest()
-    assert post_wh(client, raw, sig, "evt_v").json()["ignored"] == "unreadable"
-
-
-def test_receipts_exist_only_for_confirmed_payments_and_only_for_their_owner_or_an_admin(razorpay):
-    (client, db, h, ids), org, _ = razorpay
-    order(client, h, DONOR, org); pid = db.query(models.PaymentTransaction).one().id
-    assert client.get(f"/payments/{pid}/receipt", headers=h(DONOR)).status_code == 409                    # not confirmed yet
-    post_wh(client, *wh(event("payment.captured")), "evt_r")
-    r = client.get(f"/payments/{pid}/receipt", headers=h(DONOR))
-    assert r.status_code == 200 and r.json()["amount_rupees"] == 500 and "NOT a tax" in r.json()["notice"] and r.json()["payment_reference"] == "\u2026345678"                 # only the last six characters of the payment id
-    assert client.get(f"/payments/{pid}/receipt", headers=h(ADMIN)).status_code == 200
-    assert client.get(f"/payments/{pid}/receipt", headers=h(OUT)).status_code == 404 and client.get(f"/payments/{pid}/receipt", headers=h(ORG)).status_code == 404
-
-
-def test_reconciliation_marks_an_order_only_for_a_captured_payment_of_the_exact_amount(razorpay, monkeypatch):
-    (client, db, h, ids), org, _ = razorpay
-    order(client, h, DONOR, org)
-    t = db.query(models.PaymentTransaction).one(); t.created_at = tracking_now() - timedelta(hours=1); db.commit()
-    monkeypatch.setattr(handlers, "_session", lambda: db)
-    from app.services import payments as svc
-    monkeypatch.setattr(svc, "fetch_order_payments", lambda order_id, env_, transport=None: [{"id": PAYID, "status": "captured", "amount": 99}])
-    handlers.payments_reconcile({}, CTX, env=PAY_ENV); db.expire_all()
-    assert db.query(models.PaymentTransaction).one().status == "created"                                      # wrong amount: left for a human
-    monkeypatch.setattr(svc, "fetch_order_payments", lambda order_id, env_, transport=None: [{"id": PAYID, "status": "captured", "amount": 50000}])
-    handlers.payments_reconcile({}, CTX, env=PAY_ENV); db.expire_all()
-    t = db.query(models.PaymentTransaction).one(); assert (t.status, t.razorpay_payment_id) == ("captured", PAYID)
+# ---------------------------------------------------------------- Direct UPI expiry job
+def test_upi_expire_stale_marks_only_abandoned_pending_donations(worker_db):
+    client, db, h, ids = worker_db
+    donor = user(db, DONOR)
+    org_id = user(db, ORG).organization_id
+    stale = models.DirectUpiDonation(
+        user_id=donor.id,
+        organization_id=org_id,
+        amount_paise=50000,
+        upi_id="hope@bank",
+        receipt="CB-UPI-STALE1",
+        status="pending",
+        idempotency_key="stale-key-1",
+        created_at=tracking_now() - timedelta(hours=30),
+    )
+    submitted = models.DirectUpiDonation(
+        user_id=donor.id,
+        organization_id=org_id,
+        amount_paise=50000,
+        upi_id="hope@bank",
+        receipt="CB-UPI-SUBM1",
+        status="submitted_for_verification",
+        transaction_reference="123456789012",
+        idempotency_key="subm-key-1",
+        created_at=tracking_now() - timedelta(hours=30),
+    )
+    fresh = models.DirectUpiDonation(
+        user_id=donor.id,
+        organization_id=org_id,
+        amount_paise=50000,
+        upi_id="hope@bank",
+        receipt="CB-UPI-FRESH1",
+        status="pending",
+        idempotency_key="fresh-key-1",
+        created_at=tracking_now() - timedelta(hours=2),
+    )
+    db.add_all([stale, submitted, fresh])
+    db.commit()
+    stale_id, submitted_id, fresh_id = stale.id, submitted.id, fresh.id
+    handlers.upi_expire_stale({}, CTX, env={"UPI_PENDING_EXPIRY_HOURS": "24"})
+    assert db.get(models.DirectUpiDonation, stale_id).status == "expired"
+    assert db.get(models.DirectUpiDonation, submitted_id).status == "submitted_for_verification"
+    assert db.get(models.DirectUpiDonation, fresh_id).status == "pending"

@@ -1,25 +1,24 @@
-"""Downloadable CSV reports built from real database rows. Permissions are enforced here, not in the UI.
+"""Report data built from real database rows. Permissions are enforced here, not in the UI.
 
 * Administrators can export every report. Organizations can export only donation and need reports, always limited to
   their own organization (the organization filter is forced server-side).
-* No child records are ever included. Cells are escaped against spreadsheet formula injection (services/csvsafe).
+* No child records are ever included; the API exposes only the report columns returned by its builders.
 * Every export is written to the audit trail.
 """
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from .. import models
 from ..database import get_db
 from ..dependencies import get_current_user
 from ..services import audit, verification
-from ..services.csvsafe import MAX_REPORT_ROWS, build_report
 from .administration import ensure_admin_profile
 
 router = APIRouter(prefix="/reports", tags=["reports"])
+MAX_REPORT_ROWS = 50_000
 
 CATALOG = {
     "donation_summary": {"label": "Donation summary", "roles": ("admin", "organization"), "filters": ["date_from", "date_to", "status", "category", "organization_id"]},
@@ -149,7 +148,7 @@ BUILDERS = {"donation_summary": _donation_summary, "need_fulfillment": _need_ful
 
 @router.get("/{report_type}")
 def download(report_type: str, date_from: Optional[date] = None, date_to: Optional[date] = None, status: Optional[str] = Query(None, max_length=40),
-             category: Optional[str] = Query(None, max_length=100), organization_id: Optional[int] = Query(None, ge=1), include_meta: bool = True,
+             category: Optional[str] = Query(None, max_length=100), organization_id: Optional[int] = Query(None, ge=1),
              user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
     _caller(user, db)
     spec = CATALOG.get(report_type)
@@ -163,8 +162,12 @@ def download(report_type: str, date_from: Optional[date] = None, date_to: Option
             raise HTTPException(status_code=403, detail="Your account is not linked to an organization")
     headers, rows = BUILDERS[report_type](db, user, _Window(date_from, date_to), status, category, organization_id)
     filters = {"date_from": date_from, "date_to": date_to, "status": status, "category": category, "organization_id": organization_id}
-    text = build_report(spec["label"], _now(), filters, headers, rows, include_meta)
     audit.record(db, user, "report.exported", "report", None, {"report": report_type, "rows": len(rows), "filters": {k: str(v) for k, v in filters.items() if v}})
     db.commit()
-    name = f"carebridge-{report_type.replace('_', '-')}-{_now():%Y%m%d}.csv"
-    return Response(content=text, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+    return {
+        "title": spec["label"],
+        "generated_at": _now().isoformat() + "Z",
+        "headers": headers,
+        "rows": rows,
+        "row_count": len(rows),
+    }

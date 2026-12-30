@@ -13,7 +13,7 @@ from app.auth import hash_password
 from app.database import Base, get_db
 from app.main import app
 from app.routers import assistant as assistant_router
-from app.services import embeddings, live_assistant, org_health, rag
+from app.services import embeddings, live_assistant, live_facts, live_retrieval, org_health, rag
 
 PASSWORD = "StrongPass1234"
 
@@ -245,3 +245,66 @@ def test_volunteers_get_no_live_records(world):
     client, _, h, _ = world
     body = ask(client, h("vol"), "Which needs are most urgent right now? Tell me about Hope Home")
     assert body["analysis"] is None and body["records"] == []
+
+
+def test_live_records_do_not_include_other_organizations_gifts_or_private_contacts(world):
+    _, db, _, o = world
+    donor = db.query(models.Donor).filter_by(name="Food Donor").one()
+    external = models.Organization(name="External verified home", verified=True, contact="private-external-contact")
+    db.add(external)
+    db.flush()
+    need = models.Need(org_id=external.id, category="External books", quantity=2, urgency="low", status="open")
+    db.add(need)
+    db.flush()
+    db.add(models.Donation(donor_id=donor.id, need_id=need.id, amount=9000))
+    db.commit()
+
+    org_records = live_retrieval.build_records(db, {"role": "organization", "organization_id": o["good"].id})
+    donor_record = next(row for row in org_records if row["kind"] == "donor" and row["ref_id"] == donor.id)
+    assert "1 gift(s) totalling 1,000" in donor_record["text"]
+    assert "9,000" not in donor_record["text"]
+    donor_user = db.query(models.User).filter_by(email="d@x.org").one()
+    donor_records = live_retrieval.build_records(db, {"role": "donor", "donor_id": donor_user.donor_id})
+    home_record = next(row for row in donor_records if row["kind"] == "organization" and row["ref_id"] == o["good"].id)
+    assert "Contact" not in home_record["text"] and "private-external-contact" not in home_record["text"]
+
+
+def test_direct_upi_facts_are_role_scoped_and_only_count_verified_totals(world):
+    _, db, _, o = world
+    donor_user = db.query(models.User).filter_by(email="d@x.org").one()
+    org_user = db.query(models.User).filter_by(email="o@x.org").one()
+    other_user = models.User(email="other-donor@x.org", hashed_password=hash_password(PASSWORD), role="donor")
+    db.add(other_user)
+    db.flush()
+    own_verified = models.DirectUpiDonation(
+        user_id=donor_user.id, organization_id=o["good"].id, upi_id="good@bank",
+        receipt="CB-UPI-OWN1", idempotency_key="upi-own-1", amount_paise=250000, currency="INR", status="verified",
+    )
+    own_pending = models.DirectUpiDonation(
+        user_id=donor_user.id, organization_id=o["good"].id, upi_id="good@bank",
+        receipt="CB-UPI-OWN2", idempotency_key="upi-own-2", amount_paise=100000, currency="INR", status="pending",
+    )
+    foreign = models.DirectUpiDonation(
+        user_id=other_user.id, organization_id=o["weak"].id, upi_id="weak@bank",
+        receipt="CB-UPI-FOR1", idempotency_key="upi-for-1", amount_paise=900000, currency="INR", status="verified",
+    )
+    db.add_all([own_verified, own_pending, foreign])
+    db.commit()
+
+    org_facts = live_facts.donation_facts(db, {"role": "organization", "organization_id": o["good"].id, "id": org_user.id})["text"]
+    assert "verified total 2500.00 INR" in org_facts
+    assert "2500.00 INR, status verified" in org_facts
+    assert "9000.00 INR" not in org_facts
+    assert "Only administrator-verified (SUCCESS) Direct UPI donations" in org_facts
+
+    donor_facts = live_facts.donation_facts(db, {"role": "donor", "donor_id": donor_user.donor_id, "id": donor_user.id})["text"]
+    assert "verified total 2500.00 INR" in donor_facts
+    assert "9000.00 INR" not in donor_facts
+
+
+def test_donor_attention_facts_exclude_unverified_needs_and_volunteers_have_no_live_need_facts(world):
+    _, db, _, _ = world
+    donor = live_facts.attention_facts(db, {"role": "donor"})["text"]
+    volunteer = live_facts.attention_facts(db, {"role": "volunteer"})
+    assert "Clothes" not in donor and "School supplies" in donor
+    assert volunteer["available"] is False

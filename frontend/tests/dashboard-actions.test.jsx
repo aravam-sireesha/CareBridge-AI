@@ -59,12 +59,9 @@ describe('dashboard actions', () => {
     expect(DASHBOARD_ACTIONS.organization.some((a) => a.to === '/needs?new=1' && a.primary)).toBe(true)
   })
 
-  it('nothing links to the disabled career page unless it is switched on', () => {
-    const offenders = []
-    for (const f of ['../src/pages/Dashboard.jsx', '../src/pages/ChildProfile.jsx']) {
-      for (const line of read(f).split('\n')) if (line.includes('/ai/career') && !line.includes('CAREER_ENABLED')) offenders.push(f)
-    }
-    expect(offenders).toEqual([])
-    expect(CAREER_ENABLED || !find(rows, '/ai/career')).toBe(true) // disabled flag <=> no route
+  it('Career Guidance is organization-only and the legacy AI route stays disabled', () => {
+    const route = find(rows, '/career-guidance')
+    expect(route?.roles).toEqual(['organization'])
+    expect(CAREER_ENABLED || !find(rows, '/ai/career')).toBe(true)
   })
 })

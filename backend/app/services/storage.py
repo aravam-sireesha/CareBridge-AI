@@ -24,6 +24,8 @@ KINDS = {
     "organization": {"registration_certificate", "darpan", "jj_act_registration", "cert_12a", "cert_80g", "supporting"},
     "volunteer": {"id_document", "police_verification", "code_of_conduct", "supporting"},
     "delivery": {"delivery_proof"},
+    "child": {"profile_photo"},
+    "payment": {"payment_evidence"},
 }
 
 

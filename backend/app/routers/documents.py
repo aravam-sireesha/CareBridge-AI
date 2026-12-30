@@ -30,7 +30,7 @@ MAX_PER_OWNER = 30
 
 class UploadBody(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    owner_type: Literal["organization", "volunteer", "delivery"]
+    owner_type: Literal["organization", "volunteer", "delivery", "child", "payment"]
     owner_id: int = Field(ge=1)
     kind: str = Field(max_length=30)
     filename: str = Field(max_length=200)
@@ -58,11 +58,25 @@ def _store():
     return s
 
 
-def _task(db: Session, owner_type: str, owner_id: int) -> Optional[dict]:
-    if owner_type != "delivery":
-        return None
-    t = db.get(models.DeliveryTask, owner_id)
-    return None if t is None else {"id": t.id, "org_id": t.org_id, "volunteer_id": t.volunteer_id, "status": t.status}
+def _owner_context(db: Session, owner_type: str, owner_id: int) -> Optional[dict]:
+    if owner_type == "delivery":
+        task = db.get(models.DeliveryTask, owner_id)
+        return None if task is None else {"id": task.id, "org_id": task.org_id, "volunteer_id": task.volunteer_id, "status": task.status}
+    if owner_type == "child":
+        child = db.get(models.Child, owner_id)
+        return None if child is None else {"org_id": child.org_id}
+    if owner_type == "payment":
+        donation = db.get(models.DirectUpiDonation, owner_id)
+        return None if donation is None else {
+            "org_id": donation.organization_id,
+            "donor_user_id": donation.user_id,
+            "status": donation.status,
+        }
+    return None
+
+
+def _has_owner(db: Session, owner_type: str, context: Optional[dict]) -> bool:
+    return owner_type not in ("delivery", "child", "payment") or context is not None
 
 
 def _meta(d: models.StoredDocument) -> dict:
@@ -72,18 +86,18 @@ def _meta(d: models.StoredDocument) -> dict:
 
 def _doc_or_404(db: Session, user: dict, doc_id: int) -> tuple[models.StoredDocument, Optional[dict]]:
     d = db.get(models.StoredDocument, doc_id)
-    task = _task(db, d.owner_type, d.owner_id) if d else None
-    if d is None or d.deleted_at is not None or not access.read_allowed(user, d.owner_type, d.owner_id, task):
+    context = _owner_context(db, d.owner_type, d.owner_id) if d else None
+    if d is None or d.deleted_at is not None or not _has_owner(db, d.owner_type, context) or not access.read_allowed(user, d.owner_type, d.owner_id, context):
         raise HTTPException(status_code=404, detail="Document not found")          # not-found for both "missing" and "not yours"
-    return d, task
+    return d, context
 
 
 @router.post("", dependencies=[Depends(ratelimit.rate_limit("doc_upload", 20, 3600))])
 def upload(body: UploadBody, user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
-    task = _task(db, body.owner_type, body.owner_id)
-    if body.owner_type == "delivery" and task is None:
-        raise HTTPException(status_code=404, detail="Delivery not found")
-    if not access.upload_allowed(user, body.owner_type, body.owner_id, body.kind, task):
+    context = _owner_context(db, body.owner_type, body.owner_id)
+    if not _has_owner(db, body.owner_type, context):
+        raise HTTPException(status_code=404, detail="Record not found")
+    if not access.upload_allowed(user, body.owner_type, body.owner_id, body.kind, context):
         raise HTTPException(status_code=403, detail="You cannot add this kind of document here.")
     store = _store()
     try:
@@ -94,6 +108,10 @@ def upload(body: UploadBody, user: dict = Depends(get_current_user), db: Session
         ctype, name = storage.validate_upload(body.filename, body.content_type, data, storage.max_bytes(os.environ))
     except storage.UploadError as e:
         raise HTTPException(status_code=422, detail=str(e)) from None
+    if body.owner_type == "child" and ctype not in ("image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(status_code=422, detail="Child profile photos must be JPEG, PNG or WebP images.")
+    if body.owner_type == "child":
+        name = "child-profile-photo" + storage.EXT[ctype]
     existing = db.query(models.StoredDocument).filter(models.StoredDocument.owner_type == body.owner_type, models.StoredDocument.owner_id == body.owner_id, models.StoredDocument.deleted_at.is_(None)).count()
     if existing >= MAX_PER_OWNER:
         raise HTTPException(status_code=409, detail="There are already too many documents here. Remove one first.")
@@ -117,9 +135,9 @@ def upload(body: UploadBody, user: dict = Depends(get_current_user), db: Session
 
 
 @router.get("")
-def list_documents(owner_type: Literal["organization", "volunteer", "delivery"], owner_id: int = Query(..., ge=1), user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
-    task = _task(db, owner_type, owner_id)
-    if not access.read_allowed(user, owner_type, owner_id, task):
+def list_documents(owner_type: Literal["organization", "volunteer", "delivery", "child", "payment"], owner_id: int = Query(..., ge=1), user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    context = _owner_context(db, owner_type, owner_id)
+    if not _has_owner(db, owner_type, context) or not access.read_allowed(user, owner_type, owner_id, context):
         raise HTTPException(status_code=404, detail="Not found")
     rows = (db.query(models.StoredDocument).filter(models.StoredDocument.owner_type == owner_type, models.StoredDocument.owner_id == owner_id, models.StoredDocument.deleted_at.is_(None))
             .order_by(models.StoredDocument.id.desc()).all())
@@ -142,8 +160,8 @@ def download_url(doc_id: int, user: dict = Depends(get_current_user), db: Sessio
 
 @router.delete("/{doc_id}")
 def delete_document(doc_id: int, user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
-    d, task = _doc_or_404(db, user, doc_id)
-    if not access.delete_allowed(user, {"owner_type": d.owner_type, "owner_id": d.owner_id, "uploaded_by": d.uploaded_by, "review_status": d.review_status}, task):
+    d, context = _doc_or_404(db, user, doc_id)
+    if not access.delete_allowed(user, {"owner_type": d.owner_type, "owner_id": d.owner_id, "uploaded_by": d.uploaded_by, "review_status": d.review_status}, context):
         raise HTTPException(status_code=409, detail="An approved document stays on record. Ask an administrator if it must be removed.")
     d.deleted_at = _now()
     audit.record(db, user, "document.deleted", "document", d.id, {"owner_type": d.owner_type, "kind": d.kind})

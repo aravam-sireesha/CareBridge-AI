@@ -37,7 +37,7 @@ def test_every_job_that_is_enqueued_or_scheduled_has_a_registered_handler():
         for m in re.finditer(r"enqueue\(\s*\"([a-z_.]+)\"", path.read_text()):
             used.add(m.group(1))
     used |= {p.job for p in SCHEDULE}
-    assert registered >= {"push.deliver", "email.send", "sms.send", "whatsapp.send", "location.purge", "otp.purge", "tracking.stale_scan", "delivery.scan", "delivery.remind", "payments.reconcile"}
+    assert registered >= {"push.deliver", "email.send", "sms.send", "whatsapp.send", "location.purge", "otp.purge", "tracking.stale_scan", "delivery.scan", "delivery.remind", "upi.expire_stale"}
     assert used - registered == set(), f"jobs enqueued/scheduled with no handler: {used - registered}"
 
 
@@ -133,7 +133,7 @@ def test_two_workers_cannot_double_schedule_a_period(monkeypatch):
 
 def test_the_default_schedule_covers_the_required_background_work():
     names = {p.job for p in SCHEDULE}
-    assert {"tracking.stale_scan", "delivery.scan", "otp.purge", "location.purge", "payments.reconcile"} <= names
+    assert {"tracking.stale_scan", "delivery.scan", "otp.purge", "location.purge", "upi.expire_stale"} <= names
     assert all(p.every >= 60 for p in SCHEDULE)
 
 

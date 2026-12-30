@@ -10,7 +10,7 @@ def flat(x):
     return str(x)
 
 
-@pytest.mark.parametrize("key", ["password", "new_password", "otp", "code_hash", "access_token", "refresh_token", "Authorization", "cookie", "api_key", "razorpay_signature",
+@pytest.mark.parametrize("key", ["password", "new_password", "otp", "code_hash", "access_token", "refresh_token", "Authorization", "cookie", "api_key", "signature",
                                  "latitude", "longitude", "lat", "lng", "lon", "coordinates", "location", "position", "gps", "heading", "speed", "accuracy_m",
                                  "phone", "phone_e164", "email", "address", "street", "child_name", "children", "guardian_name", "dob", "aadhaar", "session_id"])
 def test_sensitive_keys_are_redacted(key):

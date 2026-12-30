@@ -36,6 +36,7 @@ export default {
       fontFamily: {
         display: ['Lexend', 'system-ui', 'sans-serif'],
         body: ['Inter', 'system-ui', 'sans-serif'],
+        editorial: ['Playfair Display', 'Georgia', 'serif'],
         script: ['Caveat', 'cursive']
       },
       boxShadow: {
