@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .fraud_detector import load_fraud_detector
 from .diagnostics import health_report
-from .routers import admin_map, admin_forecast, need_assist, admin_alerts, locations, otp, deliveries, availability, email_verification, phone_verification, admin_llm, agent_runs, chat, admin_dashboard, admin_hub, admin_users, admin_workflow, ai_lab, administration, anomalies, assistant, auth, career, children, dashboard, donations, donors, fraud, matching, needs, needs_alerts, needs_bulk, notifications, organizations, public, reports, resources, verification, volunteers
+from .routers import admin_map, admin_forecast, admin_profile_photos, need_assist, admin_alerts, locations, otp, deliveries, availability, email_verification, phone_verification, admin_llm, agent_runs, chat, admin_dashboard, admin_hub, admin_users, admin_workflow, ai_lab, administration, anomalies, assistant, auth, career, career_guidance, children, dashboard, donations, donors, fraud, matching, needs, needs_alerts, needs_bulk, notifications, organizations, public, reports, resources, verification, volunteers
 from .routers import events as live_events
 from .routers import maps as maps_router
 from .routers import documents as documents_router
@@ -114,6 +114,7 @@ app.include_router(reports.router)
 app.include_router(public.router)
 app.include_router(needs_bulk.router)
 app.include_router(admin_hub.router)
+app.include_router(admin_profile_photos.router)
 app.include_router(ai_lab.router)
 app.include_router(resources.router)
 app.include_router(dashboard.router)
@@ -125,6 +126,7 @@ app.include_router(donations.router)
 app.include_router(volunteers.router, prefix="/volunteers", tags=["volunteers"])
 app.include_router(children.router, prefix="/children", tags=["children"])
 app.include_router(career.router)
+app.include_router(career_guidance.router)
 app.include_router(fraud.router, prefix="/fraud", tags=["fraud"])
 app.include_router(matching.router)
 app.include_router(assistant.router)

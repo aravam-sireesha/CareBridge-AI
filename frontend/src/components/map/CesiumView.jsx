@@ -12,7 +12,7 @@ const colourFor = (m) => (m.stale ? '#9ca3af' : m.kind === 'cluster' ? '#115E59'
  *  - Draws only what it is given. No simulated positions.
  * Real rendering needs WebGL and cannot be verified without a browser; the wiring is unit-tested with a fake Cesium.
  */
-export default function CesiumView({ cesium: C, markers, lines = [], layer = 'satellite', apiKey, focus, selectedId, onSelect, onHeightChange, onTilesUnavailable, onError, height = 420, ariaLabel = '3D map' }) {
+export default function CesiumView({ cesium: C, markers, lines = [], layer = 'satellite', apiKey, focus, selectedId, onSelect, onHeightChange, onTilesUnavailable, onError, height = 420, ariaLabel = '3D map', resetKey = 0 }) {
   const box = useRef(null)
   const state = useRef({ viewer: null, handler: null, tileset: null, fitKey: null, destroyed: false })
   const cb = useRef({})
@@ -122,6 +122,20 @@ export default function CesiumView({ cesium: C, markers, lines = [], layer = 'sa
     if (!viewer || !focus || !Number.isFinite(focus.lat) || !Number.isFinite(focus.lon)) return
     viewer.camera.flyTo({ destination: C.Cartesian3.fromDegrees(focus.lon, focus.lat, focus.height || 900), orientation: { heading: 0, pitch: C.Math.toRadians(-45), roll: 0 }, duration: 1.2 })
   }, [focusKey])                                                          // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const viewer = state.current.viewer
+    if (!viewer || resetKey === 0) return
+    const positions = markers
+      .filter((m) => Number.isFinite(m.lat) && Number.isFinite(m.lon))
+      .map((m) => C.Cartesian3.fromDegrees(m.lon, m.lat))
+    if (positions.length) {
+      const sphere = C.BoundingSphere.fromPoints(positions)
+      viewer.camera.flyToBoundingSphere(sphere, { duration: 1, offset: new C.HeadingPitchRange(0, C.Math.toRadians(-40), Math.max(sphere.radius * 2.5, 700)) })
+    } else {
+      viewer.camera.flyTo({ destination: C.Cartesian3.fromDegrees(78.9629, 20.5937, 8000), orientation: { heading: 0, pitch: C.Math.toRadians(-45), roll: 0 }, duration: 1 })
+    }
+  }, [resetKey])                                                           // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div ref={box} className="cbmap3d" style={{ height }} role="application" aria-label={`${ariaLabel}. Drag to move, scroll to zoom, hold Ctrl and drag to tilt.`} tabIndex={0} />
 }

@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, CheckConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.sql import func
 
 from .database import Base
@@ -88,6 +88,37 @@ class Child(Base):
     interests = Column(Text)
     skills = Column(Text)
     academic_performance = Column(Text)
+    full_name = Column(String(200), nullable=True)
+    preferred_name = Column(String(100), nullable=True)
+    date_of_birth = Column(Date, nullable=True)
+    gender = Column(String(30), nullable=True)
+    status = Column(String(20), nullable=False, default="active", server_default="active")
+    admission_date = Column(Date, nullable=True)
+    guardian_name = Column(String(200), nullable=True)
+    guardian_contact = Column(String(50), nullable=True)
+    city = Column(String(100), nullable=True)
+    district = Column(String(100), nullable=True)
+    state = Column(String(100), nullable=True)
+    education_level = Column(String(100), nullable=True)
+    school_name = Column(String(200), nullable=True)
+    grade = Column(String(80), nullable=True)
+    learning_strengths = Column(Text, nullable=True)
+    subjects_requiring_support = Column(Text, nullable=True)
+    educational_requirements = Column(Text, nullable=True)
+    special_talents = Column(Text, nullable=True)
+    technical_skills = Column(Text, nullable=True)
+    sports_creative_skills = Column(Text, nullable=True)
+    career_interests = Column(Text, nullable=True)
+    health_status = Column(Text, nullable=True)
+    dietary_requirements = Column(Text, nullable=True)
+    allergies = Column(Text, nullable=True)
+    accessibility_requirements = Column(Text, nullable=True)
+    special_support_requirements = Column(Text, nullable=True)
+    support_categories = Column(JSON, nullable=True)
+    support_description = Column(Text, nullable=True)
+    priority = Column(String(16), nullable=False, default="medium", server_default="medium")
+    required_resources = Column(Text, nullable=True)
+    additional_notes = Column(Text, nullable=True)
 
 
 class ChildProfile(Base):
@@ -97,6 +128,117 @@ class ChildProfile(Base):
     id = Column(Integer, primary_key=True)
     child_id = Column(Integer, ForeignKey("children.id"), nullable=True)
     profile_data = Column(JSON, nullable=False)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+
+class CareerAssessment(Base):
+    __tablename__ = "career_assessments"
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+    child_id = Column(Integer, ForeignKey("children.id"), nullable=False, index=True)
+    interests = Column(JSON, nullable=False)
+    strengths = Column(JSON, nullable=False)
+    preferred_activities = Column(JSON, nullable=False)
+    education_level = Column(String(100), nullable=True)
+    aspirations = Column(Text, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+
+class CareerProgress(Base):
+    __tablename__ = "career_progress"
+    __table_args__ = (
+        Index("uq_career_progress_recommendation_step", "source_recommendation_id", "source_step_index", unique=True),
+    )
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+    child_id = Column(Integer, ForeignKey("children.id"), nullable=False, index=True)
+    skill = Column(String(100), nullable=False)
+    goal = Column(String(300), nullable=False)
+    status = Column(String(20), nullable=False)
+    progress_percent = Column(Integer, nullable=False)
+    notes = Column(Text, nullable=True)
+    updated_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    source_recommendation_id = Column(Integer, ForeignKey("career_pathway_recommendations.id"), nullable=True)
+    source_step_index = Column(Integer, nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+
+class CareerMentorAssignment(Base):
+    __tablename__ = "career_mentor_assignments"
+    __table_args__ = (UniqueConstraint("child_id", name="uq_career_mentor_assignment_child"),)
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+    child_id = Column(Integer, ForeignKey("children.id"), nullable=False, index=True)
+    volunteer_id = Column(Integer, ForeignKey("volunteers.id"), nullable=False, index=True)
+    assigned_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    assigned_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+
+class CareerLearningResource(Base):
+    __tablename__ = "career_learning_resources"
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+    title = Column(String(200), nullable=False)
+    url = Column(String(2048), nullable=False)
+    description = Column(Text, nullable=True)
+    skill_tags = Column(JSON, nullable=False)
+    added_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+
+class CareerMentorSession(Base):
+    __tablename__ = "career_mentor_sessions"
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+    child_id = Column(Integer, ForeignKey("children.id"), nullable=False, index=True)
+    volunteer_id = Column(Integer, ForeignKey("volunteers.id"), nullable=False, index=True)
+    scheduled_at = Column(DateTime(timezone=True), nullable=False)
+    duration_minutes = Column(Integer, nullable=False)
+    agenda = Column(String(500), nullable=True)
+    status = Column(String(20), nullable=False, default="scheduled")
+    notes = Column(Text, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+
+class CareerPathwayRecommendation(Base):
+    __tablename__ = "career_pathway_recommendations"
+    __table_args__ = (
+        UniqueConstraint("assessment_id", "career_key", name="uq_career_pathway_assessment_career"),
+        CheckConstraint("review_status IN ('pending', 'approved', 'rejected')", name="ck_career_pathway_review_status"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+    child_id = Column(Integer, ForeignKey("children.id"), nullable=False, index=True)
+    assessment_id = Column(Integer, ForeignKey("career_assessments.id"), nullable=False, index=True)
+    career_key = Column(String(100), nullable=False)
+    career_title = Column(String(200), nullable=False)
+    category = Column(String(100), nullable=False)
+    description = Column(Text, nullable=False)
+    required_skills = Column(JSON, nullable=False)
+    education_pathways = Column(JSON, nullable=False)
+    beginner_roadmap = Column(JSON, nullable=False)
+    learning_resources = Column(JSON, nullable=False)
+    official_information_sources = Column(JSON, nullable=False)
+    matching_factors = Column(JSON, nullable=False)
+    match_explanation = Column(Text, nullable=False)
+    skills_to_develop = Column(JSON, nullable=False)
+    alternative_careers = Column(JSON, nullable=False)
+    score = Column(Integer, nullable=False)
+    engine_version = Column(String(40), nullable=False)
+    review_status = Column(String(20), nullable=False, default="pending", server_default="pending")
+    review_notes = Column(Text, nullable=True)
+    reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
 
 
@@ -141,8 +283,11 @@ class Donor(Base):
     organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=True, index=True)
     name = Column(String, nullable=False)
     contact = Column(String)
+    email = Column(String(254), nullable=True)
     preferences = Column(Text)
+    description = Column(Text, nullable=True)
     location = Column(String)
+    profile_photo_path = Column(String(512), nullable=True)
     # Optional position, set only by the donor (PUT /locations/me). Never returned to other users: they only
     # ever see a distance rounded up to whole km. NULL means "not shared".
     latitude = Column(Float, nullable=True)
@@ -157,10 +302,13 @@ class Volunteer(Base):
     organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=True, index=True)
     name = Column(String, nullable=False)
     contact = Column(String)
+    email = Column(String(254), nullable=True)
     skills = Column(Text)
     availability = Column(String)
     location = Column(String)
     interests = Column(Text)
+    description = Column(Text, nullable=True)
+    profile_photo_path = Column(String(512), nullable=True)
     availability_slots = Column(JSON, nullable=True)  # [{"day": "sat", "start": "09:00", "end": "13:00"}]
     # Optional position and travel range, set only by the volunteer. Same privacy rule as Donor.
     latitude = Column(Float, nullable=True)

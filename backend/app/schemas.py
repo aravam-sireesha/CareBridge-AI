@@ -169,6 +169,7 @@ class VolunteerCreate(BaseModel):
     name: str
     contact: Optional[str] = None
     skills: Optional[str] = None
+    interests: Optional[str] = None
     availability: Optional[str] = None
     location: Optional[str] = None
 
@@ -178,6 +179,7 @@ class VolunteerOut(BaseModel):
     name: str
     contact: Optional[str] = None
     skills: Optional[str] = None
+    interests: Optional[str] = None
     availability: Optional[str] = None
     location: Optional[str] = None
 
@@ -673,7 +675,9 @@ class AdminActive(BaseModel):
 class AdminDonorIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     contact: Optional[str] = Field(default=None, max_length=200)
+    email: Optional[EmailStr] = Field(default=None, max_length=254)
     preferences: Optional[str] = Field(default=None, max_length=1000)
+    description: Optional[str] = Field(default=None, max_length=2000)
     location: Optional[str] = Field(default=None, max_length=200)
     organization_id: Optional[int] = None
 
@@ -681,7 +685,9 @@ class AdminDonorIn(BaseModel):
 class AdminDonorPatch(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     contact: Optional[str] = Field(default=None, max_length=200)
+    email: Optional[EmailStr] = Field(default=None, max_length=254)
     preferences: Optional[str] = Field(default=None, max_length=1000)
+    description: Optional[str] = Field(default=None, max_length=2000)
     location: Optional[str] = Field(default=None, max_length=200)
     organization_id: Optional[int] = None
     clear_organization: bool = False

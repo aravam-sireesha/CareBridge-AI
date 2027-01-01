@@ -12,7 +12,7 @@ const orgUser = { id: 21, email: 'org@example.test', role: 'organization', organ
 
 function mountCareerGuidance(role = 'organization', {
   progress = [], volunteers = [], resources = [], sessions = [], mentor = null, assignMentor,
-  assessments = [], recommendations = [], generationResponse
+  assessments = [], recommendations = [], generationResponse, children = [{ id: 8, age: 15 }], initialEntry = '/career-guidance'
 } = {}) {
   const user = { ...orgUser, role, organization_id: role === 'organization' ? 4 : null }
   const savedAssessments = [...assessments]
@@ -22,7 +22,7 @@ function mountCareerGuidance(role = 'organization', {
   vi.spyOn(api, 'me').mockResolvedValue(user)
   vi.spyOn(api, 'ping').mockResolvedValue({})
   vi.spyOn(api, 'unreadCount').mockResolvedValue({ unread: 0 })
-  vi.spyOn(api, 'listChildren').mockResolvedValue([{ id: 8, age: 15 }])
+  vi.spyOn(api, 'listChildren').mockResolvedValue(children)
   vi.spyOn(api, 'listVolunteers').mockResolvedValue(volunteers)
   vi.spyOn(api, 'listCareerResources').mockResolvedValue(resources)
   vi.spyOn(api, 'listCareerAssessments').mockImplementation(async () => savedAssessments)
@@ -61,7 +61,7 @@ function mountCareerGuidance(role = 'organization', {
   vi.spyOn(api, 'createCareerResource').mockResolvedValue({ id: 2, title: 'Presentation basics', url: 'https://example.org/course' })
   vi.spyOn(api, 'recommendCareer')
   return render(
-    <MemoryRouter initialEntries={['/career-guidance']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <ToastProvider><AuthProvider><App /></AuthProvider></ToastProvider>
     </MemoryRouter>
   )
@@ -135,6 +135,14 @@ describe('organization Career Guidance', () => {
     await user.click(screen.getByRole('button', { name: 'Go to Career Assessment' }))
     expect(screen.getByRole('tab', { name: /Career Assessment/ })).toHaveAttribute('aria-selected', 'true')
     expect(api.generateCareerRecommendations).not.toHaveBeenCalled()
+  })
+
+  it('opens the child selected by a profile deep link', async () => {
+    const children = [{ id: 8, full_name: 'Asha', age: 15 }, { id: 9, full_name: 'Ravi', age: 16 }]
+    mountCareerGuidance('organization', { children, initialEntry: '/career-guidance?child=9' })
+    const selector = await screen.findByLabelText('Registered child')
+    expect(selector).toHaveValue('9')
+    expect(api.listCareerAssessments).toHaveBeenCalledWith('9')
   })
 
   it('uses the existing skill goal and learning resource APIs', async () => {

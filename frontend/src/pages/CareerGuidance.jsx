@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client.js'
 import { useToast } from '../context/ToastContext.jsx'
 import Layout from '../components/Layout.jsx'
@@ -609,6 +610,8 @@ function SessionCard({ session, onUpdate }) {
 
 export default function CareerGuidance() {
   const toast = useToast()
+  const [searchParams] = useSearchParams()
+  const requestedChildId = searchParams.get('child')
   const [children, setChildren] = useState([])
   const [volunteers, setVolunteers] = useState([])
   const [resources, setResources] = useState([])
@@ -631,12 +634,15 @@ export default function CareerGuidance() {
         setChildren(childRows)
         setVolunteers(volunteerRows)
         setResources(resourceRows)
-        if (childRows.length) setChildId(String(childRows[0].id))
+        if (childRows.length) {
+          const requestedChild = childRows.find((child) => String(child.id) === requestedChildId)
+          setChildId(String(requestedChild?.id ?? childRows[0].id))
+        }
       })
       .catch((error) => { if (active) setInitialError(error.message) })
       .finally(() => { if (active) setInitialLoading(false) })
     return () => { active = false }
-  }, [initialRetry])
+  }, [initialRetry, requestedChildId])
 
   const loadChildData = useCallback(async () => {
     if (!childId) return

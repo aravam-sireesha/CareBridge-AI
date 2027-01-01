@@ -8,8 +8,8 @@ import { IconAlert, IconBuilding, IconCheck, IconDonations, IconNeeds, IconPeopl
 
 const CARDS = [
   ['users_total', 'Registered users', '/admin/users', IconPeople], ['pending_verifications', 'Pending verifications', '/admin/verification?status=pending', IconBuilding],
-  ['active_organizations', 'Active organizations', '/admin/organizations', IconBuilding], ['active_donors', 'Active donors', '/admin/people?tab=donors', IconDonations],
-  ['active_volunteers', 'Active volunteers', '/admin/people?tab=volunteers', IconPeople], ['active_needs', 'Active needs', '/admin/needs', IconNeeds],
+  ['active_organizations', 'Active organizations', '/admin/organizations', IconBuilding], ['active_donors', 'Active donors', '/admin/donors', IconDonations],
+  ['active_volunteers', 'Active volunteers', '/admin/volunteers', IconPeople], ['active_needs', 'Active needs', '/admin/needs', IconNeeds],
   ['donations_in_progress', 'Donations in progress', '/donations', IconDonations], ['donations_completed', 'Completed donations', '/donations', IconCheck],
   ['anomalies_outstanding', 'Anomaly alerts to review', '/admin/anomalies', IconAlert]
 ]

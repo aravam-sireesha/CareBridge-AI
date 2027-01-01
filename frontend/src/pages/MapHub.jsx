@@ -129,7 +129,10 @@ export default function MapHub() {
   return (
     <Layout title="Live map">
       <PageHeader icon={IconPin} title="Live map" subtitle={role === 'admin' ? 'Deliveries in progress, where volunteers are, delays that need attention, and open needs.' : isVolunteer ? 'Your pickups and deliveries, road routes and arrival times.' : 'Follow deliveries to your organization or from your donation as they happen.'}
-        actions={<span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white" role="status">{liveOpen ? 'Live updates on' : 'Live updates reconnecting: refreshing every 15 seconds'}</span>} />
+        actions={<div className="flex items-center gap-2">
+          <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white" role="status">{liveOpen ? 'Live updates on' : 'Live updates reconnecting: refreshing every 15 seconds'}</span>
+          <button type="button" className="btn bg-white/15 text-white hover:bg-white/25" onClick={() => load()}>Refresh tracking</button>
+        </div>} />
 
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <label className="text-xs font-semibold text-ink-muted">Show

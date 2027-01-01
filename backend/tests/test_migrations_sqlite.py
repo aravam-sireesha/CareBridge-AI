@@ -241,6 +241,28 @@ def test_additive_migrations_never_add_a_required_column_to_an_existing_table():
                 assert nullable == [True] or (nullable == [False] and default), f"{rev}: required additions need a database default"
 
 
+def test_admin_profile_photo_migration_preserves_existing_people_and_is_reversible():
+    db = new_db()
+    upgrade_all(db)
+    db.run("20261229_person_photos", "upgrade")
+    db.run("72b186d1c390", "upgrade")
+    revision = "20270101_admin_profile_photos"
+    db.run(revision, "upgrade")
+
+    for table in ("donors", "volunteers"):
+        cols = db.columns(table)
+        assert all(cols.get(name) is True for name in ("email", "description", "profile_photo_path"))
+    assert db.conn.execute("SELECT id, name, location FROM donors ORDER BY id").fetchall() == [(1, "Dana", "Banjara Hills"), (2, "Ravi", None)]
+    assert db.conn.execute("SELECT id, name, skills FROM volunteers").fetchall() == [(1, "Vik", "driving")]
+    assert db.conn.execute("SELECT email, description, profile_photo_path FROM donors").fetchall() == [(None, None, None), (None, None, None)]
+
+    db.run(revision, "upgrade")
+    db.run(revision, "downgrade")
+    assert not {"email", "description", "profile_photo_path"} & set(db.columns("donors"))
+    assert not {"email", "description", "profile_photo_path"} & set(db.columns("volunteers"))
+    assert "person_photos" in db.tables()
+
+
 def test_a_resent_trail_point_is_rejected_by_the_database_itself():
     """Duplicate protection must not depend on application code: (session_id, seq) is UNIQUE in the schema."""
     db = new_db(); upgrade_all(db)

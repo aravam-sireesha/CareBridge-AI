@@ -1,7 +1,7 @@
 # CareBridge AI: administration, secure sign-in, workflow, RAG assistant
 
 ## 1. Set up (once)
-1. `alembic upgrade head` (revisions `20261008_admin`, `20261009_workflow`). Check `http://127.0.0.1:8000/health/db`: `schema.ok` must be `true`.
+1. `alembic upgrade head`. Check `http://127.0.0.1:8000/health/db`: `schema.ok` must be `true`. The donor/volunteer profile fields and private profile-photo storage are added by an additive migration; existing profiles remain intact.
 2. Copy the new settings from `.env.example` into `.env` (all optional; see section 4).
 3. Restart the backend (`uvicorn`) and the frontend (`npm run dev`), then hard-refresh the browser.
 4. Create the first administrator: set `ADMIN_SETUP_TOKEN` (24+ random characters) in `backend/.env`, restart the backend, open `/admin/setup`, enter the token and the account details, then **delete the token**. Or run `python scripts/create_admin.py` (works only while no administrator exists). Setup closes permanently once an administrator exists.
@@ -33,6 +33,9 @@ Diagrams for beginners are in `docs/workflow/` and in the app at **How it works*
 
 ## 4. Settings (all optional, defaults shown in `.env.example`)
 `ADMIN_SETUP_TOKEN`, `ADMIN_TOKEN_MINUTES`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_LOCK_MINUTES`, `AUTH_RATE_LIMIT`, `AUTH_RATE_WINDOW`, `TRUST_PROXY`, `FORCE_HTTPS`, `RAG_CONFIDENCE_THRESHOLD`, `OPENAI_API_KEY`.
+
+## 4.1. Admin profile photos
+Administrators can upload manually selected JPG, JPEG, PNG, and WebP profile images (up to 5 MB). Files are stored privately under `backend/.private_uploads/profile_photos` by default; set `PROFILE_PHOTO_UPLOAD_DIR` to a persistent volume path in deployments. Keep that volume backed up and available to every API instance. Photos are served only through authenticated administrator endpoints and are not committed to source control.
 
 ## 5. AI and ML (what each model really is)
 | Part | Method | Learns? |

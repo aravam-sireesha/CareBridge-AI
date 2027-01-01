@@ -3,41 +3,86 @@ import { api } from '../api/client.js'
 import { useToast } from '../context/ToastContext.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import Layout from '../components/Layout.jsx'
+import AdminProfileCard, { AdminProfileAvatar } from '../components/AdminProfileCard.jsx'
+import AdminProfilePhotoField, { profilePhotoPayload } from '../components/AdminProfilePhotoField.jsx'
 import { LevelPill, Reasons, ScoreBar } from '../components/AdminParts.jsx'
-import { Button, EmptyState, ErrorState, Field, Modal, PageHeader, Pill, TableSkeleton, formatDate } from '../components/ui.jsx'
-import { IconDonations, IconEdit, IconPlus, IconSearch, IconTrash } from '../components/icons.jsx'
+import { Button, EmptyState, ErrorState, Field, Modal, PageHeader, Pagination, Skeleton, StatCard, StatSkeleton, formatDate } from '../components/ui.jsx'
+import { IconDonations, IconPlus, IconSearch } from '../components/icons.jsx'
 
+const PAGE_SIZE = 9
 const money = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })
 
 function DonorForm({ open, donor, orgs, onClose, onSaved }) {
   const toast = useToast()
-  const blank = { name: '', contact: '', preferences: '', location: '', organization_id: '' }
-  const [f, setF] = useState(blank)
+  const [form, setForm] = useState({})
+  const [photo, setPhoto] = useState(null)
+  const [removePhoto, setRemovePhoto] = useState(false)
   const [saving, setSaving] = useState(false)
+
   useEffect(() => {
-    if (open) setF(donor ? { name: donor.name || '', contact: donor.contact || '', preferences: donor.preferences || '', location: donor.location || '', organization_id: donor.organization_id ? String(donor.organization_id) : '' } : blank)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!open) return
+    setForm({
+      name: donor?.name || '', contact: donor?.contact || '', email: donor?.email || '',
+      location: donor?.location || '', preferences: donor?.preferences || '',
+      description: donor?.description || '', organization_id: donor?.organization_id ? String(donor.organization_id) : '',
+    })
+    setPhoto(null)
+    setRemovePhoto(false)
   }, [open, donor])
-  const submit = async (e) => {
-    e.preventDefault(); setSaving(true)
-    const body = { name: f.name.trim(), contact: f.contact.trim() || null, preferences: f.preferences.trim() || null, location: f.location.trim() || null }
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setSaving(true)
+    const body = {
+      name: form.name.trim(), contact: form.contact.trim() || null, email: form.email.trim() || null,
+      location: form.location.trim() || null, preferences: form.preferences.trim() || null,
+      description: form.description.trim() || null,
+    }
+    let saved
     try {
-      if (donor) await api.adminUpdateDonor(donor.id, { ...body, ...(f.organization_id ? { organization_id: Number(f.organization_id) } : { clear_organization: true }) })
-      else await api.adminCreateDonor({ ...body, organization_id: f.organization_id ? Number(f.organization_id) : null })
-      toast.success(donor ? 'Donor updated.' : 'Donor added.'); onSaved(); onClose()
-    } catch (err) { toast.error(err.message) } finally { setSaving(false) }
+      saved = donor
+        ? await api.adminUpdateDonor(donor.id, { ...body, ...(form.organization_id ? { organization_id: Number(form.organization_id) } : { clear_organization: true }) })
+        : await api.adminCreateDonor({ ...body, organization_id: form.organization_id ? Number(form.organization_id) : null })
+    } catch (error) {
+      toast.error(error.message)
+      setSaving(false)
+      return
+    }
+    try {
+      const id = donor?.id ?? saved.id
+      if (photo) await api.adminUploadProfilePhoto('donors', id, await profilePhotoPayload(photo))
+      else if (removePhoto && donor?.profile_photo_url) await api.adminRemoveProfilePhoto('donors', id)
+    } catch (error) {
+      toast.error(`Donor saved, but the photo was not updated: ${error.message}`)
+      onSaved()
+      onClose()
+      setSaving(false)
+      return
+    }
+    toast.success(donor ? 'Donor updated.' : 'Donor added.')
+    onSaved()
+    onClose()
+    setSaving(false)
   }
+
   return (
-    <Modal open={open} onClose={onClose} title={donor ? 'Edit donor' : 'Add a donor'} subtitle="Interests drive the AI donor suggestions, so list what this donor likes to support.">
+    <Modal open={open} onClose={onClose} title={donor ? 'Edit donor' : 'Add donor'} subtitle="Update donor details and donation interests.">
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Name"><input className="field" required maxLength={200} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <AdminProfilePhotoField name={form.name} currentPhotoUrl={donor?.profile_photo_url} file={photo} onFileChange={setPhoto} removePhoto={removePhoto} onRemoveChange={setRemovePhoto} />
+        <Field label="Full name"><input className="field" required maxLength={200} value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Contact"><input className="field" maxLength={200} value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} placeholder="Email or phone" /></Field>
-          <Field label="Location"><input className="field" maxLength={200} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></Field>
+          <Field label="Phone number"><input className="field" maxLength={200} value={form.contact || ''} onChange={(e) => setForm({ ...form, contact: e.target.value })} /></Field>
+          <Field label="Email"><input className="field" type="email" maxLength={320} value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
         </div>
-        <Field label="Interests" hint="Comma separated, e.g. education, food, medicine"><input className="field" maxLength={1000} value={f.preferences} onChange={(e) => setF({ ...f, preferences: e.target.value })} /></Field>
-        <Field label="Linked organization" hint="Optional. Linked organizations can see this donor by name."><select className="field" value={f.organization_id} onChange={(e) => setF({ ...f, organization_id: e.target.value })}><option value="">None (platform donor)</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" loading={saving} disabled={!f.name.trim()}>{donor ? 'Save changes' : 'Add donor'}</Button></div>
+        <Field label="Location"><input className="field" maxLength={200} value={form.location || ''} onChange={(e) => setForm({ ...form, location: e.target.value })} /></Field>
+        <Field label="Donation interests" hint="Comma separated, e.g. education, food, medicine"><input className="field" maxLength={1000} value={form.preferences || ''} onChange={(e) => setForm({ ...form, preferences: e.target.value })} /></Field>
+        <Field label="Short description"><textarea className="field min-h-20" maxLength={1000} value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+        <Field label="Linked organization" hint="Optional. Linked organizations can see this donor by name.">
+          <select className="field" value={form.organization_id || ''} onChange={(e) => setForm({ ...form, organization_id: e.target.value })}>
+            <option value="">None (platform donor)</option>{orgs.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+          </select>
+        </Field>
+        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" loading={saving} disabled={!form.name?.trim()}>{donor ? 'Save changes' : 'Add donor'}</Button></div>
       </form>
     </Modal>
   )
@@ -47,34 +92,42 @@ function DonorDetail({ id, onClose }) {
   const [state, setState] = useState({ loading: true, error: '', data: null })
   useEffect(() => {
     if (!id) return undefined
-    let alive = true
+    let active = true
     setState({ loading: true, error: '', data: null })
-    api.adminDonor(id).then((data) => alive && setState({ loading: false, error: '', data })).catch((e) => alive && setState({ loading: false, error: e.message, data: null }))
-    return () => { alive = false }
+    api.adminDonor(id).then((data) => active && setState({ loading: false, error: '', data })).catch((error) => active && setState({ loading: false, error: error.message, data: null }))
+    return () => { active = false }
   }, [id])
-  const d = state.data
+  const donor = state.data
   return (
-    <Modal open={!!id} onClose={onClose} wide title={d ? d.name : 'Donor'} subtitle={d ? `${d.organization_name || 'Platform donor'}${d.account_email ? ` · account ${d.account_email}` : ''}` : ''}>
-      {state.loading && <TableSkeleton rows={3} cols={2} />}
+    <Modal open={!!id} onClose={onClose} wide title={donor?.name || 'Donor profile'} subtitle={donor ? `${donor.organization_name || 'Platform donor'}${donor.account_email ? ` · account ${donor.account_email}` : ''}` : ''}>
+      {state.loading && <div className="space-y-3"><Skeleton className="h-16 w-full" /><Skeleton className="h-24 w-full" /><Skeleton className="h-36 w-full" /></div>}
       {state.error && <ErrorState message={state.error} />}
-      {d && (
+      {donor && (
         <div className="space-y-5">
-          <div className="grid grid-cols-3 gap-3 text-center">{[['Gifts', d.gifts], ['Total given', money(d.total_given)], ['Last gift', d.last_gift ? formatDate(d.last_gift) : '–']].map(([k, v]) => <div key={k} className="rounded-xl bg-teal-50/60 p-3"><p className="font-display text-lg font-bold text-teal-700">{v}</p><p className="text-[11px] text-ink-muted">{k}</p></div>)}</div>
-          <p className="text-sm text-ink-muted"><strong className="text-ink">Interests:</strong> {d.preferences || 'not recorded'}{d.location ? ` · ${d.location}` : ''}{d.contact ? ` · ${d.contact}` : ''}</p>
+          <div className="flex items-center gap-4">
+            <AdminProfileAvatar name={donor.name} photoUrl={donor.profile_photo_url} />
+            <div><h3 className="font-display text-lg font-semibold text-ink">{donor.name}</h3><p className="text-sm text-ink-muted">{donor.location || 'Location not added'}</p></div>
+          </div>
+          <div className="grid grid-cols-3 gap-3 text-center">{[['Gifts', donor.gifts], ['Total given', money(donor.total_given)], ['Last gift', donor.last_gift ? formatDate(donor.last_gift) : '–']].map(([label, value]) => <div key={label} className="rounded-xl bg-emerald-50/70 p-3"><p className="font-display text-lg font-bold text-emerald-700">{value}</p><p className="text-xs text-ink-muted">{label}</p></div>)}</div>
+          <div className="rounded-xl border border-stone-200 p-4 text-sm text-stone-600">
+            <p><strong className="text-ink">Phone:</strong> {donor.contact || 'Not provided'}{donor.email ? ` · ${donor.email}` : ''}</p>
+            <p className="mt-1"><strong className="text-ink">Donation interests:</strong> {donor.preferences || 'Not recorded'}</p>
+            {donor.description && <p className="mt-2">{donor.description}</p>}
+          </div>
           <div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80">Open needs that suit this donor</p>
-            {d.recommended_needs.length === 0 ? <p className="text-sm text-ink-muted">No open need matches this donor's interests yet.</p> : (
-              <div className="space-y-2.5">{d.recommended_needs.map((n) => (
-                <div key={n.need_id} className="card p-3.5">
-                  <div className="flex items-start justify-between gap-2"><div><p className="text-sm font-semibold text-ink">{n.category}</p><p className="text-xs text-ink-muted">{n.organization_name} · qty {n.quantity ?? '–'}</p></div><LevelPill level={n.urgency} /></div>
-                  <div className="mt-2 grid gap-3 sm:grid-cols-2"><ScoreBar label="Donor fit" value={n.fit_score} /><ScoreBar label="Priority" value={n.priority_score} tone="rose" /></div>
-                  <Reasons items={n.reasons.slice(0, 3)} />
+            <p className="mb-2 text-xs font-semibold text-ink-muted/80">Open needs that suit this donor</p>
+            {(donor.recommended_needs || []).length === 0 ? <p className="text-sm text-ink-muted">No open need matches this donor&apos;s interests yet.</p> : (
+              <div className="space-y-2.5">{donor.recommended_needs.map((need) => (
+                <div key={need.need_id} className="card p-3.5">
+                  <div className="flex items-start justify-between gap-2"><div><p className="text-sm font-semibold text-ink">{need.category}</p><p className="text-xs text-ink-muted">{need.organization_name} · qty {need.quantity ?? '–'}</p></div><LevelPill level={need.urgency} /></div>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2"><ScoreBar label="Donor fit" value={need.fit_score} /><ScoreBar label="Priority" value={need.priority_score} tone="rose" /></div>
+                  <Reasons items={need.reasons.slice(0, 3)} />
                 </div>))}</div>)}
           </div>
           <div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80">Giving history</p>
-            {d.donations.length === 0 ? <p className="text-sm text-ink-muted">No donations recorded.</p> : (
-              <ul className="divide-y divide-line rounded-xl border border-line">{d.donations.map((g) => <li key={g.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm"><span className="min-w-0"><span className="font-semibold text-ink">{g.need_category || 'General gift'}</span><span className="text-xs text-ink-muted"> · {g.organization_name || '–'}{g.description ? ` · ${g.description}` : ''}</span></span><span className="shrink-0 text-right text-xs text-ink-muted"><strong className="text-ink">{g.amount ? money(g.amount) : 'In kind'}</strong><br />{formatDate(g.timestamp)}</span></li>)}</ul>)}
+            <p className="mb-2 text-xs font-semibold text-ink-muted/80">Previous contributions</p>
+            {donor.donations.length === 0 ? <p className="text-sm text-ink-muted">No donations recorded.</p> : (
+              <ul className="divide-y divide-line rounded-xl border border-line">{donor.donations.map((gift) => <li key={gift.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm"><span className="min-w-0"><span className="font-semibold text-ink">{gift.need_category || 'General gift'}</span><span className="text-xs text-ink-muted"> · {gift.organization_name || '–'}{gift.description ? ` · ${gift.description}` : ''}</span></span><span className="shrink-0 text-right text-xs text-ink-muted"><strong className="text-ink">{gift.amount ? money(gift.amount) : 'In kind'}</strong><br />{formatDate(gift.timestamp)}</span></li>)}</ul>)}
           </div>
         </div>
       )}
@@ -82,49 +135,75 @@ function DonorDetail({ id, onClose }) {
   )
 }
 
+function ProfileGridSkeleton() {
+  return <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }, (_, index) => <div key={index} className="card h-[23rem] p-5"><Skeleton className="h-16 w-16 rounded-full" /><Skeleton className="mt-5 h-5 w-2/3" /><Skeleton className="mt-3 h-3 w-full" /><Skeleton className="mt-3 h-3 w-4/5" /><Skeleton className="mt-8 h-10 w-full" /></div>)}</div>
+}
+
 export default function AdminDonors() {
   const toast = useToast()
-  const [orgFilter, setOrgFilter] = useState('')
+  const [organization, setOrganization] = useState('')
   const [search, setSearch] = useState('')
-  const donors = useAsync(() => api.adminDonors(orgFilter), [orgFilter])
-  const orgs = useAsync(() => api.adminOrganizations(), [])
-  const [editing, setEditing] = useState(undefined)   // undefined closed, null = new, object = edit
+  const [location, setLocation] = useState('')
+  const [interest, setInterest] = useState('')
+  const [page, setPage] = useState(1)
+  const [favorites, setFavorites] = useState([])
+  const donors = useAsync(() => api.adminDonors(), [])
+  const organizations = useAsync(() => api.adminOrganizations(), [])
+  const [editing, setEditing] = useState(undefined)
   const [viewing, setViewing] = useState(null)
+  const source = donors.data || []
+  const locations = useMemo(() => [...new Set(source.map((donor) => donor.location).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [source])
+  const interests = useMemo(() => [...new Set(source.flatMap((donor) => (donor.preferences || '').split(/[,;|]/).map((value) => value.trim()).filter(Boolean)))].sort((a, b) => a.localeCompare(b)), [source])
 
   const rows = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return (donors.data || []).filter((d) => !q || [d.name, d.contact, d.preferences, d.location, d.organization_name].some((v) => (v || '').toLowerCase().includes(q)))
-  }, [donors.data, search])
+    const query = search.trim().toLowerCase()
+    return source.filter((donor) => (!organization || String(donor.organization_id || '') === organization)
+      && (!query || [donor.name, donor.contact, donor.email, donor.preferences, donor.location, donor.description, donor.organization_name].some((value) => (value || '').toLowerCase().includes(query)))
+      && (!location || donor.location === location)
+      && (!interest || (donor.preferences || '').toLowerCase().includes(interest.toLowerCase())))
+  }, [source, search, organization, location, interest])
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const visibleRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  useEffect(() => setPage(1), [search, organization, location, interest])
+  useEffect(() => setPage((current) => Math.min(current, pages)), [pages])
 
-  const remove = async (d) => {
-    if (!window.confirm(`Delete donor "${d.name}"? This cannot be undone.`)) return
-    try { await api.adminDeleteDonor(d.id); toast.success('Donor deleted.'); donors.reload({ silent: true }) } catch (e) { toast.error(e.message) }
+  const remove = async (donor) => {
+    if (!window.confirm(`Delete donor "${donor.name}"? This cannot be undone.`)) return
+    try {
+      await api.adminDeleteDonor(donor.id)
+      toast.success('Donor deleted.')
+      donors.reload({ silent: true })
+    } catch (error) { toast.error(error.message) }
   }
-  const total = (donors.data || []).reduce((a, d) => a + d.total_given, 0)
+  const toggleFavorite = (id) => setFavorites((current) => current.includes(id) ? current.filter((favorite) => favorite !== id) : [...current, id])
+  const clearFilters = () => { setSearch(''); setOrganization(''); setLocation(''); setInterest('') }
+  const hasFilters = Boolean(search || organization || location || interest)
 
   return (
-    <Layout title="All donors">
-      <PageHeader icon={IconDonations} tone="rose" title="Donors of all organizations" subtitle={`${(donors.data || []).length} donor(s) · ${money(total)} given in total. Open a donor to see their history and the needs that suit them.`}
-        actions={<Button variant="ghost" onClick={() => setEditing(null)} className="!border-white/40 !bg-white/15 !text-white hover:!bg-white/25"><IconPlus className="h-4 w-4" /> Add donor</Button>} />
-      <div className="card mb-5 grid gap-3 p-4 sm:grid-cols-[1fr_16rem]">
-        <Field label="Search"><div className="relative"><IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" /><input className="field pl-10" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, interest, contact, organization" aria-label="Search donors" /></div></Field>
-        <Field label="Organization"><select className="field" value={orgFilter} onChange={(e) => setOrgFilter(e.target.value)}><option value="">All organizations</option>{(orgs.data || []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>
+    <Layout title="Donors">
+      <PageHeader icon={IconDonations} title="Donors" subtitle="Meet the people supporting children's needs and building brighter futures."
+        actions={<Button onClick={() => setEditing(null)}><IconPlus className="h-4 w-4" />Add donor</Button>} />
+      {donors.loading ? <StatSkeleton count={1} /> : <div className="max-w-xs"><StatCard label="Total donors" value={donors.data?.length ?? 0} hint="Across all organizations" icon={IconDonations} tone="green" /></div>}
+      <div className="card my-5 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr_auto] xl:items-end">
+        <Field label="Search donors"><div className="relative"><IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" /><input className="field pl-10" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, location, interests, contact" aria-label="Search donors" /></div></Field>
+        <Field label="Location"><select className="field" value={location} onChange={(event) => setLocation(event.target.value)}><option value="">All locations</option>{locations.map((value) => <option key={value}>{value}</option>)}</select></Field>
+        <Field label="Donation interests"><select className="field" value={interest} onChange={(event) => setInterest(event.target.value)}><option value="">All interests</option>{interests.map((value) => <option key={value}>{value}</option>)}</select></Field>
+        <Field label="Organization"><select className="field" value={organization} onChange={(event) => setOrganization(event.target.value)}><option value="">All organizations</option>{(organizations.data || []).map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}</select></Field>
+        <Button type="button" variant="ghost" onClick={clearFilters} disabled={!hasFilters}>Clear filters</Button>
       </div>
-      {donors.error ? <ErrorState message={donors.error} onRetry={donors.reload} /> : donors.loading ? <TableSkeleton rows={5} cols={5} /> : rows.length === 0 ? (
-        <EmptyState icon={IconDonations} title="No donors found" text="Add a donor, or change the search and organization filter." />
+      {donors.error ? <ErrorState message={donors.error} onRetry={donors.reload} /> : donors.loading ? <ProfileGridSkeleton /> : rows.length === 0 ? (
+        <EmptyState icon={IconDonations} title="No donors found" text={donors.data?.length ? 'Try another search or clear the filters.' : 'Donors added through administration will appear here.'}
+          action={donors.data?.length ? <Button variant="ghost" onClick={clearFilters}>Clear filters</Button> : <Button onClick={() => setEditing(null)}><IconPlus className="h-4 w-4" />Add donor</Button>} />
       ) : (
-        <div className="card overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[820px] text-sm">
-          <thead><tr className="border-b border-line bg-teal-50/60 text-left text-xs font-semibold text-ink-muted"><th className="px-4 py-3">Donor</th><th className="px-4 py-3">Interests</th><th className="px-4 py-3">Organization</th><th className="px-4 py-3 text-right">Giving</th><th className="px-4 py-3 text-right">Actions</th></tr></thead>
-          <tbody>{rows.map((d) => (
-            <tr key={d.id} className="border-b border-line align-top last:border-0 hover:bg-teal-50/40">
-              <td className="px-4 py-3.5"><button className="text-left font-semibold text-ink hover:text-teal-700" onClick={() => setViewing(d.id)}>{d.name}</button><p className="text-xs text-ink-muted">{d.contact || 'No contact'}{d.location ? ` · ${d.location}` : ''}</p>{d.account_email && <Pill tone="sky" className="mt-1">has account</Pill>}</td>
-              <td className="px-4 py-3.5 text-ink-muted">{d.preferences || '–'}</td>
-              <td className="px-4 py-3.5 text-ink-muted">{d.organization_name || 'Platform donor'}</td>
-              <td className="px-4 py-3.5 text-right"><p className="font-semibold text-ink">{money(d.total_given)}</p><p className="text-xs text-ink-muted">{d.gifts} gift(s){d.last_gift ? ` · last ${formatDate(d.last_gift)}` : ''}</p>{d.pending_suggestions > 0 && <Pill tone="violet" className="mt-1">{d.pending_suggestions} AI suggestion(s)</Pill>}</td>
-              <td className="px-4 py-3.5 text-right"><div className="flex justify-end gap-1.5"><Button variant="soft" className="px-3 py-1.5 text-xs" onClick={() => setViewing(d.id)}>View</Button><Button variant="ghost" className="px-2.5 py-1.5 text-xs" aria-label={`Edit ${d.name}`} onClick={() => setEditing(d)}><IconEdit className="h-3.5 w-3.5" /></Button><Button variant="danger" className="px-2.5 py-1.5 text-xs" aria-label={`Delete ${d.name}`} onClick={() => remove(d)}><IconTrash className="h-3.5 w-3.5" /></Button></div></td>
-            </tr>))}</tbody></table></div></div>
+        <>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">{visibleRows.map((donor) => (
+            <AdminProfileCard key={donor.id} type="donor" profile={donor} favorite={favorites.includes(donor.id)} onFavorite={toggleFavorite}
+              onView={() => setViewing(donor.id)} onEdit={() => setEditing(donor)} onDelete={() => remove(donor)} />
+          ))}</div>
+          <Pagination page={page} pages={pages} total={rows.length} label="donors" onPage={setPage} />
+        </>
       )}
-      <DonorForm open={editing !== undefined} donor={editing || null} orgs={orgs.data || []} onClose={() => setEditing(undefined)} onSaved={() => donors.reload({ silent: true })} />
+      <DonorForm open={editing !== undefined} donor={editing || null} orgs={organizations.data || []} onClose={() => setEditing(undefined)} onSaved={() => donors.reload({ silent: true })} />
       <DonorDetail id={viewing} onClose={() => setViewing(null)} />
     </Layout>
   )

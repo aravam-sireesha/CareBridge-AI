@@ -90,6 +90,14 @@ export const IconCalendar = make(<><rect x="3" y="5" width="18" height="16" rx="
 
 export const IconArrowRight = make(<path d="M5 12h14M13 6l6 6-6 6" />)
 
+export const IconMapPin = make(<><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1116 0z" /><circle cx="12" cy="10" r="2.5" /></>)
+
+export const IconHandshake = make(<><path d="M8 12l2.5 2.5a2 2 0 002.8 0L17 11" /><path d="M3 9l4-4 4 1 2-1 4 1 4 4-3 3-2-1-3 3a2 2 0 01-2.8 0L7 12l-2 1z" /><path d="M7 5L4 8M17 6l3 3" /></>)
+
+export const IconHeart = make(<path d="M20.8 8.7c0 5.2-8.8 10.2-8.8 10.2S3.2 13.9 3.2 8.7a4.5 4.5 0 018.8-1.2 4.5 4.5 0 018.8 1.2z" />)
+
+export const IconMoreVertical = make(<><circle cx="12" cy="5" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="19" r="1" fill="currentColor" /></>)
+
 export const IconGlobe = make(<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" /></>)
 
 export const IconTrash = make(<><path d="M4 7h16M10 11v6M14 11v6" /><path d="M6 7l1 13h10l1-13M9 7V4h6v3" /></>)

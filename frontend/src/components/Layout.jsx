@@ -23,7 +23,6 @@ const NAV = [
       { to: '/admin/verification', label: 'Organization Verification', icon: IconBuilding, roles: ['admin'] },
       { to: '/admin/anomalies', label: 'Anomaly Detection', icon: IconAlert, roles: ['admin'] },
       { to: '/admin/users', label: 'Users & Roles', icon: IconKey, roles: ['admin'] },
-      { to: '/admin/people', label: 'Volunteers & Donors', icon: IconPeople, roles: ['admin'] },
       { to: '/children', label: 'Children', icon: IconChildren, roles: ['admin', 'organization'] },
       { to: '/needs/bulk', label: 'Bulk upload', icon: IconUpload, roles: ['admin', 'organization'] },
       { to: '/needs', label: 'Needs', labels: { organization: 'My needs' }, icon: IconNeeds, roles: ['organization', 'donor', 'volunteer'] },

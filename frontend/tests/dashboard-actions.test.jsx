@@ -59,9 +59,26 @@ describe('dashboard actions', () => {
     expect(DASHBOARD_ACTIONS.organization.some((a) => a.to === '/needs?new=1' && a.primary)).toBe(true)
   })
 
-  it('Career Guidance is organization-only and the legacy AI route stays disabled', () => {
+  it('Career Guidance is organization-only and uses its mounted route', () => {
     const route = find(rows, '/career-guidance')
     expect(route?.roles).toEqual(['organization'])
-    expect(CAREER_ENABLED || !find(rows, '/ai/career')).toBe(true)
+    expect(CAREER_ENABLED).toBe(true)
+    expect(find(rows, '/ai/career')).toBeUndefined()
+  })
+
+  it('admin donor and volunteer management stays available as separate pages', () => {
+    expect(find(rows, '/admin/donors')?.roles).toEqual(['admin'])
+    expect(find(rows, '/admin/volunteers')?.roles).toEqual(['admin'])
+    expect(find(rows, '/admin/people')?.roles).toEqual(['admin'])
+    expect(read('../src/App.jsx')).toContain("params.get('tab') === 'volunteers' ? '/admin/volunteers' : '/admin/donors'")
+    expect(read('../src/components/Layout.jsx')).not.toContain("label: 'Volunteers & Donors'")
+    expect(read('../src/components/AdminKpis.jsx')).toContain("'/admin/donors'")
+    expect(read('../src/components/AdminKpis.jsx')).toContain("'/admin/volunteers'")
+  })
+
+  it('organization dashboard links to its child records and career guidance', () => {
+    const dashboard = read('../src/pages/Dashboard.jsx')
+    expect(dashboard).toContain('QuickLink to="/children"')
+    expect(dashboard).toContain('QuickLink to="/career-guidance"')
   })
 })

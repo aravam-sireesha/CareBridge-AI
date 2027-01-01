@@ -16,7 +16,7 @@ from .. import auth as auth_service
 from .. import models, schemas
 from ..database import get_db
 from ..dependencies import get_current_user, require_admin
-from ..services import audit, donor_ml, security
+from ..services import audit, donor_ml, profile_photos, security
 from .auth import _user_payload
 
 router = APIRouter(prefix="/admin", tags=["administration"])
@@ -542,7 +542,9 @@ def _donor_stats(db: Session) -> dict[int, dict]:
 def _donor_row(donor: models.Donor, org, stats: dict, pending: int, email: str | None) -> dict:
     s = stats.get(donor.id) or {"gifts": 0, "total": 0.0, "last": None}
     return {
-        "id": donor.id, "name": donor.name, "contact": donor.contact, "preferences": donor.preferences,
+        "id": donor.id, "name": donor.name, "contact": donor.contact, "email": donor.email,
+        "preferences": donor.preferences, "description": donor.description,
+        "profile_photo_url": f"/admin/donors/{donor.id}/photo" if donor.profile_photo_path else None,
         "location": donor.location, "organization_id": donor.organization_id,
         "organization_name": org.name if org else None, "account_email": email,
         "gifts": s["gifts"], "total_given": round(s["total"], 2), "last_gift": s["last"], "pending_suggestions": pending,
@@ -570,7 +572,8 @@ def _check_org(db: Session, organization_id: int | None):
 @router.post("/donors", status_code=status.HTTP_201_CREATED)
 def create_donor(body: schemas.AdminDonorIn, admin: dict = Depends(active_admin), db: Session = Depends(get_db)):
     _check_org(db, body.organization_id)
-    donor = models.Donor(name=body.name.strip(), contact=body.contact, preferences=body.preferences,
+    donor = models.Donor(name=body.name.strip(), contact=body.contact, email=str(body.email) if body.email else None,
+                         preferences=body.preferences, description=body.description,
                          location=body.location, organization_id=body.organization_id)
     db.add(donor)
     db.flush()
@@ -638,11 +641,19 @@ def delete_donor(donor_id: int, admin: dict = Depends(active_admin), db: Session
         raise HTTPException(status_code=409, detail="This donor has recorded donations, so the record is kept for the audit trail")
     if db.query(models.User).filter(models.User.donor_id == donor_id).count():
         raise HTTPException(status_code=409, detail="This donor has a sign-in account. Remove or change the account first")
+    photo_path = donor.profile_photo_path
     db.query(models.DonorSuggestion).filter_by(donor_id=donor_id).delete()
     audit.record(db, admin, "donor.deleted", "donor", donor_id, {"name": donor.name})
     db.delete(donor)
     db.commit()
-    return {"deleted": donor_id}
+    cleanup_pending = False
+    if photo_path:
+        try:
+            profile_photos.delete_profile_photo(photo_path)
+        except profile_photos.ProfilePhotoStorageError:
+            cleanup_pending = True
+            logger.exception("Deleted donor profile photo cleanup failed for %s", donor_id)
+    return {"deleted": donor_id, "photo_cleanup_pending": cleanup_pending}
 
 
 # --------------------------------------------------------------------------- remove a need

@@ -17,7 +17,7 @@ const TEMPLATE = (typeof import.meta !== 'undefined' && import.meta.env && impor
  *   lines      = [{ id, points:[{lat,lon}], color?, width? }]   road routes etc. drawn under the pins
  *   onZoomChange = (zoom) => void               lets a page group nearby pins (see lib/clustering.js) as the person zooms
  */
-export default function TileMap({ markers, height = 320, ariaLabel = 'Map', template = TEMPLATE, rings = [], onSelect, selectedId, labels = 'all', focus, lines = [], onZoomChange }) {
+export default function TileMap({ markers, height = 320, ariaLabel = 'Map', template = TEMPLATE, rings = [], onSelect, selectedId, labels = 'all', focus, lines = [], onZoomChange, resetKey = 0 }) {
   const box = useRef(null)
   const [size, setSize] = useState({ w: 600, h: height })
   const [shift, setShift] = useState({ dx: 0, dy: 0, dz: 0 })     // what the person changed by dragging or zooming
@@ -43,6 +43,7 @@ export default function TileMap({ markers, height = 320, ariaLabel = 'Map', temp
   const centerPx = useMemo(() => { const p = project(c.lat, c.lon, zoom); return { x: p.x - shift.dx, y: p.y - shift.dy } }, [c, zoom, shift.dx, shift.dy])
   const tiles = useMemo(() => visibleTiles(centerPx, zoom, size.w, size.h), [centerPx, zoom, size.w, size.h])
   useEffect(() => { setLoaded(0); setFailed(0) }, [template])
+  useEffect(() => { setShift({ dx: 0, dy: 0, dz: 0 }) }, [resetKey])
   const left = centerPx.x - size.w / 2; const top = centerPx.y - size.h / 2
   useEffect(() => { onZoomChange?.(zoom) }, [zoom])   // eslint-disable-line react-hooks/exhaustive-deps
 

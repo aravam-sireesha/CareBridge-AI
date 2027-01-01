@@ -1,5 +1,5 @@
 import React from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
@@ -28,7 +28,6 @@ import { AdminLogin, AdminSetup } from './pages/AdminAuth.jsx'
 import AdminVerification from './pages/AdminVerification.jsx'
 import AdminUsers from './pages/AdminUsers.jsx'
 import AdminAnomalies from './pages/AdminAnomalies.jsx'
-import AdminPeople from './pages/AdminPeople.jsx'
 import AdminMap from './pages/AdminMap.jsx'
 import MapHub from './pages/MapHub.jsx'
 import BulkUpload from './pages/BulkUpload.jsx'
@@ -53,6 +52,11 @@ import Resources from './pages/Resources.jsx'
 
 const guard = (el, roles) => <ProtectedRoute roles={roles}>{el}</ProtectedRoute>
 const adminGuard = (el) => <ProtectedRoute roles={['admin']} loginPath="/admin/login">{el}</ProtectedRoute>
+
+function LegacyAdminPeopleRedirect() {
+  const [params] = useSearchParams()
+  return <Navigate to={params.get('tab') === 'volunteers' ? '/admin/volunteers' : '/admin/donors'} replace />
+}
 
 export default function App() {
   return (
@@ -92,7 +96,7 @@ export default function App() {
       <Route path="/admin/verification" element={adminGuard(<AdminVerification />)} />
       <Route path="/admin/users" element={adminGuard(<AdminUsers />)} />
       <Route path="/admin/anomalies" element={adminGuard(<AdminAnomalies />)} />
-      <Route path="/admin/people" element={adminGuard(<AdminPeople />)} />
+      <Route path="/admin/people" element={adminGuard(<LegacyAdminPeopleRedirect />)} />
       <Route path="/admin/map" element={adminGuard(<AdminMap />)} />
 
       <Route path="/map" element={guard(<MapHub />)} />

@@ -8,3 +8,16 @@ __pycache__/
 node_modules/
 dist/
 build/
+
+# Local backups and private uploads
+backend/.private_uploads/
+backups/
+*.bak
+models.backup.py
+backend-code.zip
+# Local backups and private uploads
+backend/.private_uploads/
+backups/
+*.bak
+models.backup.py
+backend-code.zip

@@ -23,7 +23,7 @@ const newSession = () => `cb${Date.now().toString(36)}${Math.random().toString(3
  *   focusRequest { lat, lon, key }       the page asks the camera to move (e.g. a row was chosen in a list); acts when `key` changes
  */
 export default function LiveMap({ markers = [], lines = [], height = 460, selectedId, onSelect, loading = false, error = '', onRetry, ariaLabel = 'Map', allowSearch = true,
-                                 focusRequest = null, cesiumLoader = loadCesium, apiKey = BROWSER_KEY, emptyText = 'Nothing to show on the map yet.' }) {
+                                 focusRequest = null, cesiumLoader = loadCesium, apiKey = BROWSER_KEY, emptyText = 'Nothing to show on the map yet.', rings = [] }) {
   const [mode, setMode] = useState('2d')
   const [layer, setLayer] = useState('satellite')
   const [notice, setNotice] = useState('')
@@ -36,6 +36,15 @@ export default function LiveMap({ markers = [], lines = [], height = 460, select
   const [focus, setFocus] = useState(null)
   const [located, setLocated] = useState(null)
   const [geoBusy, setGeoBusy] = useState(false)
+  const [resetKey, setResetKey] = useState(0)
+
+  const resetCamera = () => {
+    setExpanded(null)
+    setZoom2d(12)
+    setHeight3d(8000)
+    setFocus(null)
+    setResetKey((value) => value + 1)
+  }
 
   // ---- 3D availability
   const want3d = useCallback(async () => {
@@ -119,6 +128,7 @@ export default function LiveMap({ markers = [], lines = [], height = 460, select
           </div>
         )}
         {expanded && mode === '2d' && <button type="button" className="cblm-btn" onClick={() => setExpanded(null)}>Group pins again</button>}
+        <button type="button" className="cblm-btn" onClick={resetCamera}>Reset camera</button>
       </div>
 
       {notice && <p className="cblm-note" role="status">{notice}</p>}
@@ -132,10 +142,10 @@ export default function LiveMap({ markers = [], lines = [], height = 460, select
           </div>
         )}
         {!loading && !error && mode === '2d' && (
-          <TileMap markers={display} lines={lines2d} height={height} ariaLabel={ariaLabel} onSelect={select} selectedId={selectedId} labels={display.length > 12 ? 'selected' : 'all'} focus={focus} onZoomChange={setZoom2d} />
+          <TileMap markers={display} rings={rings} lines={lines2d} height={height} ariaLabel={ariaLabel} onSelect={select} selectedId={selectedId} labels={display.length > 12 ? 'selected' : 'all'} focus={focus} onZoomChange={setZoom2d} resetKey={resetKey} />
         )}
         {!loading && !error && mode === '3d' && cesium && (
-          <CesiumView cesium={cesium} markers={display} lines={lines} layer={layer} apiKey={apiKey} focus={focus} selectedId={selectedId} height={height} ariaLabel={ariaLabel}
+          <CesiumView cesium={cesium} markers={display} lines={lines} layer={layer} apiKey={apiKey} focus={focus} selectedId={selectedId} height={height} ariaLabel={ariaLabel} resetKey={resetKey}
             onSelect={selectById} onHeightChange={setHeight3d}
             onTilesUnavailable={(why) => { setTiles(why); setLayer('streets') }}
             onError={(msg) => { setMode('2d'); setCesium(null); setNotice(`${msg} Showing the standard map instead.`) }} />

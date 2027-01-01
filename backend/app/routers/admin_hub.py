@@ -1,16 +1,18 @@
 """Administrator as the centre: the AI suggestion hub, demand forecast, and volunteer management."""
+import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from .. import models
 from ..database import get_db
-from ..services import audit, donor_ml, forecast, recommender, volunteer_ml
+from ..services import audit, donor_ml, forecast, profile_photos, recommender, volunteer_ml
 from .administration import active_admin
 
 router = APIRouter(prefix="/admin", tags=["administration"])
+logger = logging.getLogger(__name__)
 
 
 # --------------------------------------------------------------------------- AI suggestion hub
@@ -91,24 +93,32 @@ def list_volunteer_suggestions(status_filter: str | None = Query(default=None, a
 class VolunteerIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     contact: Optional[str] = Field(default=None, max_length=200)
+    email: Optional[EmailStr] = Field(default=None, max_length=254)
     skills: Optional[str] = Field(default=None, max_length=2000)
     availability: Optional[str] = Field(default=None, max_length=200)
     location: Optional[str] = Field(default=None, max_length=200)
+    interests: Optional[str] = Field(default=None, max_length=2000)
+    description: Optional[str] = Field(default=None, max_length=2000)
     organization_id: Optional[int] = None
 
 
 class VolunteerPatch(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     contact: Optional[str] = Field(default=None, max_length=200)
+    email: Optional[EmailStr] = Field(default=None, max_length=254)
     skills: Optional[str] = Field(default=None, max_length=2000)
     availability: Optional[str] = Field(default=None, max_length=200)
     location: Optional[str] = Field(default=None, max_length=200)
+    interests: Optional[str] = Field(default=None, max_length=2000)
+    description: Optional[str] = Field(default=None, max_length=2000)
     organization_id: Optional[int] = None
     clear_organization: bool = False
 
 
 def _vol_row(v: models.Volunteer, org, matches: int, pending: int, email: str | None) -> dict:
     return {"id": v.id, "name": v.name, "contact": v.contact, "skills": v.skills, "availability": v.availability, "location": v.location,
+            "email": v.email, "interests": v.interests, "description": v.description,
+            "profile_photo_url": f"/admin/volunteers/{v.id}/photo" if v.profile_photo_path else None,
             "organization_id": v.organization_id, "organization_name": org.name if org else None, "account_email": email,
             "matches": matches, "pending_suggestions": pending}
 
@@ -137,8 +147,9 @@ def list_volunteers(organization_id: int | None = None, admin: dict = Depends(ac
 @router.post("/volunteers", status_code=status.HTTP_201_CREATED)
 def create_volunteer(body: VolunteerIn, admin: dict = Depends(active_admin), db: Session = Depends(get_db)):
     _check_org(db, body.organization_id)
-    v = models.Volunteer(name=body.name.strip(), contact=body.contact, skills=body.skills, availability=body.availability,
-                         location=body.location, organization_id=body.organization_id)
+    v = models.Volunteer(name=body.name.strip(), contact=body.contact, email=str(body.email) if body.email else None,
+                         skills=body.skills, availability=body.availability, location=body.location,
+                         interests=body.interests, description=body.description, organization_id=body.organization_id)
     db.add(v)
     db.flush()
     audit.record(db, admin, "volunteer.created", "volunteer", v.id, {"name": v.name})
@@ -199,8 +210,16 @@ def delete_volunteer(volunteer_id: int, admin: dict = Depends(active_admin), db:
         raise HTTPException(status_code=409, detail="This volunteer appears in match records, so the record is kept for the audit trail")
     if db.query(models.User).filter(models.User.volunteer_id == volunteer_id).count():
         raise HTTPException(status_code=409, detail="This volunteer has a sign-in account. Remove or change the account first")
+    photo_path = v.profile_photo_path
     db.query(models.VolunteerSuggestion).filter_by(volunteer_id=volunteer_id).delete()
     audit.record(db, admin, "volunteer.deleted", "volunteer", volunteer_id, {"name": v.name})
     db.delete(v)
     db.commit()
-    return {"deleted": volunteer_id}
+    cleanup_pending = False
+    if photo_path:
+        try:
+            profile_photos.delete_profile_photo(photo_path)
+        except profile_photos.ProfilePhotoStorageError:
+            cleanup_pending = True
+            logger.exception("Deleted volunteer profile photo cleanup failed for %s", volunteer_id)
+    return {"deleted": volunteer_id, "photo_cleanup_pending": cleanup_pending}

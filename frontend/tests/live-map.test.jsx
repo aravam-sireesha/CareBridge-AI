@@ -187,6 +187,15 @@ describe('LiveMap', () => {
     await waitFor(() => expect(rec.tilesets.length).toBe(1))
   })
 
+  it('offers Reset camera and returns the 3D camera to the visible markers', async () => {
+    const { C, rec } = makeCesium()
+    render(<LiveMap markers={[pin('a', 17.4, 78.4), pin('b', 17.5, 78.5)]} cesiumLoader={async () => C} apiKey="" />)
+    fireEvent.click(screen.getByText('3D'))
+    await waitFor(() => expect(rec.viewers.length).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset camera' }))
+    await waitFor(() => expect(rec.flyTo.length).toBeGreaterThan(0))
+  })
+
   it('stays on the 2D map and explains why when 3D cannot load (offline, no WebGL, blocked)', async () => {
     render(<LiveMap markers={[pin('a', 17.4, 78.4)]} cesiumLoader={async () => { throw new Error('This device or browser does not support the 3D map (WebGL).') }} />)
     fireEvent.click(screen.getByText('3D'))

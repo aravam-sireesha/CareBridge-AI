@@ -1,5 +1,8 @@
 """Administration module: sign-up/sign-in, need management and ML donor suggestions."""
+import base64
+import struct
 from datetime import datetime, timedelta
+import zlib
 
 import pytest
 from fastapi.testclient import TestClient
@@ -329,6 +332,91 @@ def test_admin_sees_and_manages_donors_of_all_organizations(api):
     assert client.delete(f"/admin/donors/{created.json()['id']}", headers=headers).status_code == 200
     assert client.delete(f"/admin/donors/{donors['edu'].id}", headers=headers).status_code == 409  # has a donation
     assert client.get("/admin/donors/9999", headers=headers).status_code == 404
+
+
+def _png_pixel(red):
+    def chunk(kind, data):
+        payload = kind + data
+        return struct.pack(">I", len(data)) + payload + struct.pack(">I", zlib.crc32(payload) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes((0, red, 20, 40, 255)))) + chunk(b"IEND", b"")
+
+
+def test_admin_profile_photos_upload_replace_preserve_and_remove(api, tmp_path, monkeypatch):
+    client, db = api
+    headers = admin_headers(client)
+    monkeypatch.setenv("PROFILE_PHOTO_UPLOAD_DIR", str(tmp_path))
+    initial_users = db.query(models.User).count()
+
+    donor = client.post("/admin/donors", headers=headers, json={
+        "name": "Photo Donor", "contact": "555-0100", "email": "donor@example.org",
+        "preferences": "books", "description": "Supports reading programs.",
+    })
+    volunteer = client.post("/admin/volunteers", headers=headers, json={
+        "name": "Photo Volunteer", "contact": "555-0101", "email": "volunteer@example.org",
+        "skills": "teaching", "availability": "Weekends", "interests": "reading",
+        "description": "Helps children practice reading.",
+    })
+    assert donor.status_code == 201, donor.text
+    assert volunteer.status_code == 201, volunteer.text
+    assert donor.json()["description"] == "Supports reading programs."
+    assert volunteer.json()["interests"] == "reading"
+
+    donor_id, volunteer_id = donor.json()["id"], volunteer.json()["id"]
+    first = _png_pixel(60)
+    second = _png_pixel(120)
+    upload = lambda image, name="photo.png": {
+        "filename": name, "content_type": "image/png", "data_base64": base64.b64encode(image).decode("ascii"),
+    }
+    response = client.post(f"/admin/donors/{donor_id}/photo", headers=headers, json=upload(first))
+    assert response.status_code == 200, response.text
+    old_key = db.get(models.Donor, donor_id).profile_photo_path
+    assert old_key and (tmp_path / old_key).read_bytes() == first
+    assert client.get(response.json()["profile_photo_url"], headers=headers).content == first
+    assert client.get(response.json()["profile_photo_url"]).status_code == 401
+
+    patched = client.patch(f"/admin/donors/{donor_id}", headers=headers, json={"description": "Updated description."})
+    assert patched.json()["description"] == "Updated description."
+    assert db.get(models.Donor, donor_id).profile_photo_path == old_key
+
+    replacement = client.post(f"/admin/donors/{donor_id}/photo", headers=headers, json=upload(second))
+    assert replacement.status_code == 200, replacement.text
+    new_key = db.get(models.Donor, donor_id).profile_photo_path
+    assert new_key != old_key and not (tmp_path / old_key).exists()
+    assert client.get(replacement.json()["profile_photo_url"], headers=headers).content == second
+
+    volunteer_upload = client.post(f"/admin/volunteers/{volunteer_id}/photo", headers=headers, json=upload(first))
+    assert volunteer_upload.status_code == 200, volunteer_upload.text
+    volunteer_key = db.get(models.Volunteer, volunteer_id).profile_photo_path
+    assert client.get(volunteer_upload.json()["profile_photo_url"], headers=headers).content == first
+    volunteer_patch = client.patch(f"/admin/volunteers/{volunteer_id}", headers=headers, json={"skills": "teaching, reading"})
+    assert volunteer_patch.json()["skills"] == "teaching, reading"
+    assert db.get(models.Volunteer, volunteer_id).profile_photo_path == volunteer_key
+
+    removed = client.delete(f"/admin/donors/{donor_id}/photo", headers=headers)
+    assert removed.status_code == 200 and removed.json()["removed"] is True
+    assert db.get(models.Donor, donor_id).profile_photo_path is None
+    assert not (tmp_path / new_key).exists()
+    assert client.get(f"/admin/donors/{donor_id}/photo", headers=headers).status_code == 404
+    assert db.query(models.User).count() == initial_users
+
+
+def test_admin_profile_photo_upload_rejects_invalid_type_and_non_admin(api, tmp_path, monkeypatch):
+    client, db = api
+    headers = admin_headers(client)
+    monkeypatch.setenv("PROFILE_PHOTO_UPLOAD_DIR", str(tmp_path))
+    donor = client.post("/admin/donors", headers=headers, json={"name": "Photo Donor"})
+    donor_id = donor.json()["id"]
+    image = _png_pixel(60)
+    body = {"filename": "profile.txt", "content_type": "image/png", "data_base64": base64.b64encode(image).decode("ascii")}
+    assert client.post(f"/admin/donors/{donor_id}/photo", headers=headers, json=body).status_code == 422
+    assert db.get(models.Donor, donor_id).profile_photo_path is None
+    assert client.post(f"/admin/donors/{donor_id}/photo", json=body).status_code == 401
+    oversized = b"\x89PNG\r\n\x1a\n" + b"x" * (5 * 1024 * 1024)
+    too_large = {**body, "filename": "profile.png", "data_base64": base64.b64encode(oversized).decode("ascii")}
+    response = client.post(f"/admin/donors/{donor_id}/photo", headers=headers, json=too_large)
+    assert response.status_code == 422 and "too large" in response.json()["detail"].lower()
 
 
 def test_admin_can_edit_and_delete_needs(api):

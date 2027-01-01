@@ -256,3 +256,30 @@ def test_public_admin_signup_endpoints_no_longer_exist(api):
     body = {"email": "x@x.org", "password": PASSWORD, "full_name": "X", "invite_code": "invite-123"}
     assert client.post("/admin/register", json=body).status_code in (404, 405)
     assert client.get("/admin/register-status").status_code in (404, 405)
+
+
+def test_volunteer_directory_returns_saved_interests_without_mixing_people(api):
+    client, db = api
+    organization, _ = signup(client, "organization", "directory@x.org", organization_name="Hope")
+
+    donor = client.post("/donors/", headers=organization, json={
+        "name": "Dina Rao",
+        "preferences": "education",
+        "location": "Pune",
+    })
+    volunteer = client.post("/volunteers/", headers=organization, json={
+        "name": "Vik Shah",
+        "skills": "teaching",
+        "interests": "child wellbeing",
+        "availability": "Weekends",
+        "location": "Pune",
+    })
+
+    assert donor.status_code == 200, donor.text
+    assert volunteer.status_code == 200, volunteer.text
+    assert volunteer.json()["interests"] == "child wellbeing"
+    assert [row["name"] for row in client.get("/donors/", headers=organization).json()] == ["Dina Rao"]
+    listed_volunteers = client.get("/volunteers/", headers=organization).json()
+    assert [row["name"] for row in listed_volunteers] == ["Vik Shah"]
+    assert listed_volunteers[0]["interests"] == "child wellbeing"
+    assert db.query(models.User).count() == 1

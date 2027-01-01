@@ -11,7 +11,7 @@ import NearbyNeeds from '../components/NearbyNeeds.jsx'
 import { CAREER_ENABLED } from '../lib/features.js'
 import { Section, Skeleton, ErrorState, EmptyState, formatMoney, formatDate } from '../components/ui.jsx'
 import { DASHBOARD_ACTIONS } from '../lib/dashboardActions.js'
-import { IconChildren, IconNeeds, IconDonations, IconPeople, IconAlert, IconShield, IconHand, IconAssistant, IconChart, IconBuilding, IconArrowRight, IconBriefcase, IconChevronRight } from '../components/icons.jsx'
+import { IconChildren, IconNeeds, IconDonations, IconAlert, IconShield, IconHand, IconAssistant, IconChart, IconBuilding, IconArrowRight, IconBriefcase, IconChevronRight } from '../components/icons.jsx'
 
 const URGENCY_COLORS = { critical: '#B13F35', high: '#DC567D', medium: '#D98B1C', low: '#2F9E63', unspecified: '#9BB3B0' }
 
@@ -47,7 +47,6 @@ export default function Dashboard() {
     if (role === 'donor') stats.push({ label: 'All verified needs', value: t.total_needs, icon: IconChildren, tone: 'teal', hint: 'Available to support' })
     if (role !== 'volunteer') stats.push({ label: role === 'donor' ? 'My donations' : 'Donations', value: t.donations, icon: IconDonations, tone: 'rose', hint: formatMoney(t.donation_amount) + ' given' })
     if (role === 'donor') stats.push({ label: 'Total given', value: formatMoney(t.donation_amount), icon: IconDonations, tone: 'amber', hint: 'Recorded donation value' })
-    if (role === 'admin' || role === 'organization') stats.push({ label: 'Donors & volunteers', value: (t.donors ?? 0) + (t.volunteers ?? 0), icon: IconPeople, tone: 'violet', hint: `${t.donors} donors · ${t.volunteers} volunteers` })
     if (role === 'admin') stats.push({ label: 'Organizations', value: t.organizations, icon: IconBuilding, tone: 'amber', hint: `${t.verified_organizations} verified` })
   }
 
@@ -99,8 +98,8 @@ export default function Dashboard() {
 
       {error ? <ErrorState message={error} onRetry={reload} /> : (
         <>
-          <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${role === 'admin' ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
-            {loading ? Array.from({ length: role === 'admin' ? 5 : 4 }).map((_, i) => <div key={i} className="dashboard-stat card p-4"><Skeleton className="mb-3 h-3 w-1/2" /><Skeleton className="h-7 w-1/3" /><Skeleton className="mt-2 h-3 w-2/3" /></div>)
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {loading ? Array.from({ length: role === 'admin' ? 4 : role === 'organization' ? 3 : role === 'donor' ? 4 : 1 }).map((_, i) => <div key={i} className="dashboard-stat card p-4"><Skeleton className="mb-3 h-3 w-1/2" /><Skeleton className="h-7 w-1/3" /><Skeleton className="mt-2 h-3 w-2/3" /></div>)
               : stats.map(({ label, value, icon: Icon, hint }) => (
                 <article key={label} className="dashboard-stat card flex min-h-[112px] items-center gap-3 p-4">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700"><Icon className="h-5 w-5" /></span>
@@ -146,11 +145,19 @@ export default function Dashboard() {
 
           {(role === 'admin' || role === 'organization') && !loading && (
             <Section title="Waiting for your decision" className="mt-6">
-              <div className={`grid gap-4 ${role === 'admin' || CAREER_ENABLED ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+              <div className={`grid gap-4 ${role === 'admin' ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
                 <QuickLink to="/ai/needs-alerts" icon={IconAlert} title={`${pending.need_alerts} need alerts`} text="Urgent, waiting or large needs" />
                 <QuickLink to="/ai/matching" icon={IconHand} title={`${pending.matches} suggested matches`} text="Donors and volunteers to confirm" />
-                {role === 'admin' ? <QuickLink to="/ai/fraud" icon={IconShield} title={`${pending.fraud_flags} fraud flags`} text="Unusual donations to review" />
-                  : CAREER_ENABLED && <QuickLink to="/ai/career" icon={IconBriefcase} title="Career guidance" text="Recommendations for your children" />}
+                {role === 'admin' ? <QuickLink to="/ai/fraud" icon={IconShield} title={`${pending.fraud_flags} fraud flags`} text="Unusual donations to review" /> : null}
+              </div>
+            </Section>
+          )}
+
+          {role === 'organization' && (
+            <Section title="Organization services" className="mt-6">
+              <div className="grid gap-3 md:grid-cols-2">
+                <QuickLink to="/children" icon={IconChildren} title="Child profiles" text="View and manage children registered to your organization." />
+                {CAREER_ENABLED && <QuickLink to="/career-guidance" icon={IconBriefcase} title="Career guidance" text="Assess interests, explore pathways, and track skill development." />}
               </div>
             </Section>
           )}

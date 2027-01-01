@@ -26,7 +26,7 @@ export function describeGeoError(err) {
   }
 }
 
-/** Ask the browser once. Resolves { latitude, longitude, accuracy } (accuracy in metres) or rejects with the browser's error. */
+/** Ask the browser once. Resolves { latitude, longitude, accuracy, timestamp } or rejects with the browser's error. */
 export function getCurrentPosition({ timeout = 15000, maximumAge = 60000, highAccuracy = false } = {}) {
   return new Promise((resolve, reject) => {
     const support = geolocationSupport()
@@ -35,7 +35,12 @@ export function getCurrentPosition({ timeout = 15000, maximumAge = 60000, highAc
       return
     }
     navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy }),
+      (pos) => resolve({
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+        timestamp: pos.timestamp,
+      }),
       (err) => reject(err),
       { enableHighAccuracy: highAccuracy, timeout, maximumAge }
     )

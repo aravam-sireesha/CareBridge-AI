@@ -123,7 +123,7 @@ export default function ChildProfile() {
         subtitle="Private child information is accessible only to the responsible organization and authorized administrators."
         actions={
           <>
-            {CAREER_ENABLED && <Link to={`/ai/career?child=${id}`} className="btn-soft"><IconBriefcase className="h-4 w-4" />Career guidance</Link>}
+            {CAREER_ENABLED && <Link to={`/career-guidance?child=${id}`} className="btn-soft"><IconBriefcase className="h-4 w-4" />Career guidance</Link>}
             <Button variant="ghost" onClick={() => setEditOpen(true)} disabled={!c}><IconEdit className="h-4 w-4" />Edit profile</Button>
             <Button variant="ghost" className="text-red-700" onClick={() => setDeleteOpen(true)} disabled={!c}><IconTrash className="h-4 w-4" />Delete</Button>
           </>
